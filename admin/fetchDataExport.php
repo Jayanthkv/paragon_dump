@@ -1,4 +1,6 @@
 <?php
+// Anything printed before the file (a PHP notice, stray whitespace) would corrupt it, so buffer and drop it.
+ob_start();
 // connection.php hides errors, so a failure here would be a blank 500. Show the reason instead.
 register_shutdown_function(function () {
     $err = error_get_last();
@@ -16,6 +18,7 @@ set_exception_handler(function ($e) {
     }
     echo 'Export failed: ' . get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ")\nPHP " . PHP_VERSION;
 });
+require_once __DIR__ . '/../lib/compat.php';
 require_once '../vendor/autoload.php';
 require_once('checkLogin.php');
 require('../connection.php');
@@ -64,6 +67,9 @@ while ($data = mysqli_fetch_assoc($query)) {
 }
 
 $name = preg_replace('/[^A-Za-z0-9_-]+/', '_', $_REQUEST['filter_time_value'] . '_' . $locationName);
+while (ob_get_level()) {
+    ob_end_clean();
+}
 \Shuchkin\SimpleXLSXGen::fromArray($rows, 'Orders')
     ->freezePanes('A2')
     ->downloadAs($name . '.xlsx');

@@ -1,4 +1,6 @@
 <?php
+// Anything printed before the file (a PHP notice, stray whitespace) would corrupt it, so buffer and drop it.
+ob_start();
 // connection.php hides errors, so a failure here would be a blank 500. Show the reason instead.
 register_shutdown_function(function () {
     $err = error_get_last();
@@ -139,4 +141,7 @@ $html .= '
 ';
 
 $mpdf->WriteHTML($html);
+while (ob_get_level()) {
+    ob_end_clean();
+}
 $mpdf->Output($_REQUEST['filter_time_value'].'_'.$locationName.'.pdf', \Mpdf\Output\Destination::INLINE); // DOWNLOAD to force a download

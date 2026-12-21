@@ -176,7 +176,7 @@ function buildReportFilter($req, $accesskey)
         $types .= 'ss';
         $params[] = $value;
         $params[] = trim($req['filter_time_to']);
-    } elseif ($type === 'event' && ctype_digit($value)) {
+    } elseif ($type === 'event' && preg_match('/^\d+$/', $value)) {
         $where[] = 'event_id = ?';
         $types .= 'i';
         $params[] = (int) $value;

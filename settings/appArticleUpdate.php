@@ -9,7 +9,7 @@ require_once('../lib/events.php');
 
 $article = isset($_REQUEST['key']) ? trim($_REQUEST['key']) : '';
 $mobile = isset($_REQUEST['mobile']) ? trim($_REQUEST['mobile']) : '';
-$eventId = isset($_REQUEST['event_id']) && ctype_digit((string) $_REQUEST['event_id']) ? (int) $_REQUEST['event_id'] : 0;
+$eventId = isset($_REQUEST['event_id']) && preg_match('/^\d+$/', (string) $_REQUEST['event_id']) ? (int) $_REQUEST['event_id'] : 0;
 
 $active = getActiveEvent($mysql);
 if ($eventId === 0) {
