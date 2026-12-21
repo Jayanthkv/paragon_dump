@@ -5,7 +5,8 @@ require_once('checkLogin.php');
 require('../connection.php');
 require_once('../lib/events.php');
 
-$mpdf = new mPDF();
+// mPDF 8 runs on PHP 7 and 8. Its temp files go to the system temp folder, which is always writable.
+$mpdf = new \Mpdf\Mpdf(array('tempDir' => sys_get_temp_dir() . '/mpdf'));
 
 $id = (int) ($_REQUEST['filter_id'] ?? 0);
 $location_data = events_one($mysql, "SELECT * FROM location WHERE id = " . (int) $id . " LIMIT 1");
@@ -114,4 +115,4 @@ $html .= '
 ';
 
 $mpdf->WriteHTML($html);
-$mpdf->Output($_REQUEST['filter_time_value'].'_'.$locationName.'.pdf', 'I'); // 'D' for download
+$mpdf->Output($_REQUEST['filter_time_value'].'_'.$locationName.'.pdf', \Mpdf\Output\Destination::INLINE); // DOWNLOAD to force a download
