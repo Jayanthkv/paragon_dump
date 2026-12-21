@@ -22,19 +22,15 @@ if ($eventId === 0) {
 }
 $readOnly = !($active && (int) $active['id'] === $eventId);
 
-$stmt = $mysql->prepare(
-    "SELECT * FROM csv_data_new WHERE qr = ? AND mobile_number = ? AND event_id = ? ORDER BY id ASC"
+$result = mysqli_query(
+    $mysql,
+    "SELECT * FROM csv_data_new
+      WHERE qr = " . events_q($mysql, $article) . " AND mobile_number = " . events_q($mysql, $mobile) . " AND event_id = $eventId
+      ORDER BY id ASC"
 );
-$stmt->bind_param('ssi', $article, $mobile, $eventId);
-$stmt->execute();
-$result = $stmt->get_result();
+$result2 = mysqli_query($mysql, "SELECT DISTINCT size FROM dumpv2 WHERE article = " . events_q($mysql, $article));
 
-$stmt2 = $mysql->prepare("SELECT DISTINCT size FROM dumpv2 WHERE article = ?");
-$stmt2->bind_param('s', $article);
-$stmt2->execute();
-$result2 = $stmt2->get_result();
-
-if ($result->num_rows === 0) {
+if (!$result || mysqli_num_rows($result) === 0) {
     events_json_fail(403, 'Invalid Size.');
 }
 
@@ -45,7 +41,7 @@ $articleData = '';
 $typeData = '';
 $orderDate = '';
 
-while ($data = $result->fetch_assoc()) {
+while ($data = mysqli_fetch_assoc($result)) {
     $articleData = $data['qr'];
     $typeData = $data['type'];
     $orderDate = $data['acutal_date'];
@@ -54,7 +50,7 @@ while ($data = $result->fetch_assoc()) {
         $respArr[] = array('size' => $data['consumer_size'], 'quantity' => $data['quantity']);
     }
 }
-while ($data2 = $result2->fetch_assoc()) {
+while ($result2 && ($data2 = mysqli_fetch_assoc($result2))) {
     $respArr2[] = $data2['size'];
 }
 

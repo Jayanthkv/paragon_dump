@@ -22,7 +22,7 @@
     $query_str = "SELECT * FROM csv_data_new WHERE " . $filter[0] . " ORDER BY id DESC";
 
     try {
-        $query = events_run($mysql, $query_str, $filter[1], $filter[2])->get_result();
+        $query = events_run($mysql, $query_str, $filter[1], $filter[2]);
     } catch (\Throwable $th) {
         print_r($th);
         exit;
