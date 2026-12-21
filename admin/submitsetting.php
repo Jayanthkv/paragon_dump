@@ -1,12 +1,13 @@
 <?php
+require_once('checkLogin.php');
 require('../connection.php');
 header("Content-Type: text/html");
-$name = $_POST['name'];
-$app_update = $_POST['app_update'];
-$app_update_need = $_POST['app_update_need'];
-$app_update_url = $_POST['app_update_url'];
-$app_update_version = $_POST['app_update_version'];
-$whats_new = $_POST['whats_new'];
+$name = mysqli_real_escape_string($mysql, (string) ($_POST['name'] ?? ''));
+$app_update = mysqli_real_escape_string($mysql, (string) ($_POST['app_update'] ?? ''));
+$app_update_need = mysqli_real_escape_string($mysql, (string) ($_POST['app_update_need'] ?? ''));
+$app_update_url = mysqli_real_escape_string($mysql, (string) ($_POST['app_update_url'] ?? ''));
+$app_update_version = mysqli_real_escape_string($mysql, (string) ($_POST['app_update_version'] ?? ''));
+$whats_new = mysqli_real_escape_string($mysql, (string) ($_POST['whats_new'] ?? ''));
 $query = "UPDATE app_settings SET
 app_name = '$name',
 app_update = '$app_update',

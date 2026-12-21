@@ -104,6 +104,8 @@ if($checkuser['user_type'] != "admin"){
 
 // return user if logged in successfully
     $_SESSION['loggedin'] = "yes";
+    $_SESSION['admin_id'] = (int) $checkuser['id'];
+    $_SESSION['admin_name'] = $checkuser['name'];
     http_response_code(200);
     $responce = array(
         'status' => 'true',

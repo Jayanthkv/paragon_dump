@@ -2,6 +2,7 @@
 require_once("checkLogin.php");
 require('../connection.php');
 require_once('../lib/events.php');
+require_once('_layout.php');
 header("Content-Type: text/html; charset=utf-8");
 
 // connection.php hides all errors, so a failure would be a blank 500 page.
@@ -153,12 +154,20 @@ while ($row = mysqli_fetch_assoc($res)) {
     $locations[] = $row;
 }
 
-// List: newest first, 20 per page, legacy months only when asked for.
+// List: newest first, 20 per page, legacy months only when asked for, optional name search.
 $perPage = 20;
 $page = max(1, (int) ($_GET['page'] ?? 1));
 $showLegacy = !empty($_GET['legacy']);
-$legacyWhere = $showLegacy ? '' : 'WHERE e.is_legacy = 0';
-$total = (int) mysqli_fetch_row(mysqli_query($mysql, "SELECT COUNT(*) FROM events e $legacyWhere"))[0];
+$search = trim((string) ($_GET['q'] ?? ''));
+$conds = array();
+if (!$showLegacy) {
+    $conds[] = 'e.is_legacy = 0';
+}
+if ($search !== '') {
+    $conds[] = "e.name LIKE '%" . mysqli_real_escape_string($mysql, addcslashes($search, '%_')) . "%'";
+}
+$where = $conds ? 'WHERE ' . implode(' AND ', $conds) : '';
+$total = (int) mysqli_fetch_row(mysqli_query($mysql, "SELECT COUNT(*) FROM events e $where"))[0];
 $pages = max(1, (int) ceil($total / $perPage));
 $page = min($page, $pages);
 $offset = ($page - 1) * $perPage;
@@ -168,141 +177,160 @@ $list = mysqli_query(
             (SELECT COUNT(DISTINCT CONCAT(c.qr, '|', c.mobile_number)) FROM csv_data_new c WHERE c.event_id = e.id) AS order_count
        FROM events e
        LEFT JOIN location l ON l.id = e.location_id
-       $legacyWhere
+       $where
       ORDER BY e.start_at DESC, e.id DESC
       LIMIT $offset, $perPage"
 );
-$badge = array('Upcoming' => 'text-bg-primary', 'Running' => 'text-bg-success', 'Ended' => 'text-bg-secondary');
+function events_link($over = array())
+{
+    global $showLegacy, $search, $page;
+    $q = array_merge(array('legacy' => $showLegacy ? 1 : null, 'q' => $search !== '' ? $search : null, 'page' => $page > 1 ? $page : null), $over);
+    $q = array_filter($q, function ($v) { return $v !== null; });
+    return 'events.php' . ($q ? '?' . http_build_query($q) : '');
+}
+
+admin_header($mysql, 'events', 'Events', 'Every order belongs to an event and is logged to its data center');
 ?>
-<!DOCTYPE html>
-<html lang="en">
+<?php if ($notice) { ?>
+    <div class="pg-alert pg-alert-ok"><?= e($notice) ?></div>
+<?php } ?>
+<?php if ($errors && !$showForm) { foreach ($errors as $err) { ?>
+    <div class="pg-alert pg-alert-err"><?= e($err) ?></div>
+<?php } } ?>
 
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Events | Paragon</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
+<div class="pg-row">
+    <form class="pg-gap" method="get" action="events.php" role="search">
+        <label class="visually-hidden" for="q">Search events</label>
+        <input class="pg-input pg-search" id="q" name="q" value="<?= e($search) ?>" placeholder="Search events">
+        <?php if ($showLegacy) { ?><input type="hidden" name="legacy" value="1"><?php } ?>
+        <label class="pg-check"><input type="checkbox" id="legacy" <?= $showLegacy ? 'checked' : '' ?>> Show legacy events</label>
+    </form>
+    <a class="pg-btn pg-btn-primary" href="events.php?new=1" id="newEvent">+ New event</a>
+</div>
 
-<body class="bg-light">
-    <div class="container py-4">
-        <a class="btn btn-dark" href="index.php">&lt; Back</a>
-        <br><br>
-        <div class="d-flex justify-content-between align-items-center mb-3">
-            <h2 class="m-0">Events</h2>
-            <a class="btn btn-primary" href="events.php?new=1">+ Create Event</a>
+<div class="pg-card pg-table-wrap">
+    <table class="pg-table" style="min-width: 820px">
+        <thead>
+            <tr>
+                <th scope="col" style="width: 26%">Event</th>
+                <th scope="col" style="width: 15%">Data center</th>
+                <th scope="col" style="width: 16%">Starts</th>
+                <th scope="col" style="width: 16%">Ends</th>
+                <th scope="col" class="num" style="width: 7%">Orders</th>
+                <th scope="col" style="width: 8%">Status</th>
+                <th scope="col" class="end" style="width: 12%">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php if ($total === 0) { ?>
+                <tr><td colspan="7" class="pg-empty"><?= $search !== '' ? 'No events match your search.' : 'No events yet.' ?></td></tr>
+            <?php } ?>
+            <?php while ($ev = mysqli_fetch_assoc($list)) {
+                $status = $ev['is_legacy'] ? 'Legacy' : eventStatus($ev); ?>
+                <tr>
+                    <td class="fw-medium"><?= e($ev['name']) ?></td>
+                    <td><?= $ev['location_name'] !== null ? e($ev['location_name']) : '<span class="muted">All servers</span>' ?></td>
+                    <td class="muted text-nowrap"><?= $ev['is_legacy'] ? e(date('d M Y', strtotime($ev['start_at']))) : e(admin_dt($ev['start_at'])) ?></td>
+                    <td class="muted text-nowrap"><?= $ev['is_legacy'] ? e(date('d M Y', strtotime($ev['end_at']))) : e(admin_dt($ev['end_at'])) ?></td>
+                    <td class="num"><?= (int) $ev['order_count'] ?></td>
+                    <td><span class="pg-chip <?= admin_chip_class($status) ?>"><?= $status ?></span></td>
+                    <td class="end">
+                        <span class="d-inline-flex align-items-center gap-3">
+                            <?php if ($ev['location_id'] && $status !== 'Upcoming') { ?>
+                                <a href="reports.php?server=<?= (int) $ev['location_id'] ?>&amp;event=<?= (int) $ev['id'] ?>">Orders</a>
+                            <?php } ?>
+                            <?php if (!$ev['is_legacy'] && $status === 'Upcoming') { ?>
+                                <a href="<?= e(events_link(array('edit' => (int) $ev['id']))) ?>">Edit</a>
+                                <form method="post" action="events.php" class="d-inline" onsubmit="return confirm('Delete this event?');">
+                                    <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+                                    <input type="hidden" name="action" value="delete">
+                                    <input type="hidden" name="id" value="<?= (int) $ev['id'] ?>">
+                                    <button class="btn btn-link p-0 text-danger text-decoration-none" style="font-size: 14px" type="submit">Delete</button>
+                                </form>
+                            <?php } else { ?>
+                                <span class="muted" style="font-size: 13px">Locked</span>
+                            <?php } ?>
+                        </span>
+                    </td>
+                </tr>
+            <?php } ?>
+        </tbody>
+    </table>
+</div>
+
+<div class="pg-row">
+    <p class="pg-note">Newest first. Only upcoming events can be edited or deleted. Events can't overlap.</p>
+    <?php if ($pages > 1) { ?>
+        <nav class="pg-pager" aria-label="Pages">
+            <a class="pg-btn pg-btn-sm <?= $page <= 1 ? 'disabled' : '' ?>" href="<?= e(events_link(array('page' => $page - 1))) ?>">Previous</a>
+            <span class="pg-note align-self-center">Page <?= $page ?> of <?= $pages ?></span>
+            <a class="pg-btn pg-btn-sm <?= $page >= $pages ? 'disabled' : '' ?>" href="<?= e(events_link(array('page' => $page + 1))) ?>">Next</a>
+        </nav>
+    <?php } ?>
+</div>
+
+<!-- New / edit event -->
+<div class="offcanvas offcanvas-end pg-drawer" tabindex="-1" id="eventDrawer" aria-labelledby="eventDrawerTitle">
+    <form class="offcanvas-body" method="post" action="events.php">
+        <div class="d-flex justify-content-between align-items-center">
+            <h2 class="m-0 fs-5 fw-semibold" id="eventDrawerTitle"><?= $form['id'] ? 'Edit event' : 'New event' ?></h2>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
         </div>
-
-        <?php if ($notice) { ?>
-            <div class="alert alert-success"><?= e($notice) ?></div>
-        <?php } ?>
-        <?php foreach ($errors as $err) { ?>
-            <div class="alert alert-danger"><?= e($err) ?></div>
-        <?php } ?>
-
-        <?php if ($showForm) { ?>
-            <div class="card mb-4">
-                <div class="card-body">
-                    <h5 class="card-title"><?= $form['id'] ? 'Edit event' : 'New event' ?></h5>
-                    <form method="post" action="events.php">
-                        <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-                        <input type="hidden" name="action" value="save">
-                        <input type="hidden" name="id" value="<?= (int) $form['id'] ?>">
-                        <div class="mb-2">
-                            <label class="form-label" for="name">Name</label>
-                            <input class="form-control" id="name" name="name" maxlength="150" required value="<?= e($form['name']) ?>">
-                        </div>
-                        <div class="row">
-                            <div class="col-md-6 mb-2">
-                                <label class="form-label" for="start_at">Starts (IST)</label>
-                                <input class="form-control" type="datetime-local" id="start_at" name="start_at" required value="<?= e($form['start_at']) ?>">
-                            </div>
-                            <div class="col-md-6 mb-2">
-                                <label class="form-label" for="end_at">Ends (IST)</label>
-                                <input class="form-control" type="datetime-local" id="end_at" name="end_at" required value="<?= e($form['end_at']) ?>">
-                            </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="location_id">Data center (orders are logged here)</label>
-                            <select class="form-select" id="location_id" name="location_id" required>
-                                <option value="">Choose a data center</option>
-                                <?php foreach ($locations as $loc) { ?>
-                                    <option value="<?= (int) $loc['id'] ?>" <?= (int) $loc['id'] === (int) $form['location_id'] ? 'selected' : '' ?>><?= e($loc['location']) ?></option>
-                                <?php } ?>
-                            </select>
-                        </div>
-                        <button class="btn btn-success" type="submit">Save</button>
-                        <a class="btn btn-outline-secondary" href="events.php">Cancel</a>
-                    </form>
-                </div>
+        <?php if ($showForm) { foreach ($errors as $err) { ?>
+            <div class="pg-alert pg-alert-err"><?= e($err) ?></div>
+        <?php } } ?>
+        <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+        <input type="hidden" name="action" value="save">
+        <input type="hidden" name="id" value="<?= (int) $form['id'] ?>">
+        <div>
+            <label class="pg-label" for="name">Event name</label>
+            <input class="pg-input" id="name" name="name" maxlength="150" required value="<?= e($form['name']) ?>" placeholder="e.g. Dealer meet Jan 2027">
+        </div>
+        <div>
+            <label class="pg-label" for="location_id">Data center (server)</label>
+            <select class="pg-select form-select" id="location_id" name="location_id" required>
+                <option value="">Choose a data center</option>
+                <?php foreach ($locations as $loc) { ?>
+                    <option value="<?= (int) $loc['id'] ?>" <?= (int) $loc['id'] === (int) $form['location_id'] ? 'selected' : '' ?>><?= e($loc['location']) ?></option>
+                <?php } ?>
+            </select>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <div class="flex-fill">
+                <label class="pg-label" for="start_at">Starts (IST)</label>
+                <input class="pg-input" type="datetime-local" id="start_at" name="start_at" required value="<?= e($form['start_at']) ?>">
             </div>
-        <?php } ?>
-
-        <div class="form-check mb-2">
-            <input class="form-check-input" type="checkbox" id="legacy" <?= $showLegacy ? 'checked' : '' ?> onchange="location.href='events.php' + (this.checked ? '?legacy=1' : '')">
-            <label class="form-check-label" for="legacy">Show legacy months (orders placed before events existed)</label>
+            <div class="flex-fill">
+                <label class="pg-label" for="end_at">Ends (IST)</label>
+                <input class="pg-input" type="datetime-local" id="end_at" name="end_at" required value="<?= e($form['end_at']) ?>">
+            </div>
         </div>
-
-        <div class="table-responsive">
-            <table class="table table-striped table-bordered bg-white align-middle">
-                <thead>
-                    <tr>
-                        <th>Name</th>
-                        <th>Data center</th>
-                        <th>Starts</th>
-                        <th>Ends</th>
-                        <th>Status</th>
-                        <th>Orders</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php if ($total === 0) { ?>
-                        <tr>
-                            <td colspan="7" class="text-center text-secondary">No events yet.</td>
-                        </tr>
-                    <?php } ?>
-                    <?php while ($ev = mysqli_fetch_assoc($list)) {
-                        $status = $ev['is_legacy'] ? 'Ended' : eventStatus($ev); ?>
-                        <tr>
-                            <td><?= e($ev['name']) ?><?= $ev['is_legacy'] ? ' <span class="badge text-bg-light">Legacy</span>' : '' ?></td>
-                            <td><?= $ev['location_name'] !== null ? e($ev['location_name']) : '<span class="text-secondary">All</span>' ?></td>
-                            <td><?= e(date('d M Y, h:i A', strtotime($ev['start_at']))) ?></td>
-                            <td><?= e(date('d M Y, h:i A', strtotime($ev['end_at']))) ?></td>
-                            <td><span class="badge <?= $badge[$status] ?>"><?= $status ?></span></td>
-                            <td><?= (int) $ev['order_count'] ?></td>
-                            <td class="text-nowrap">
-                                <?php if ($ev['location_id']) { ?>
-                                    <a class="btn btn-sm btn-outline-dark" href="locationManager.php?id=<?= (int) $ev['location_id'] ?>">Orders</a>
-                                <?php } ?>
-                                <?php if (!$ev['is_legacy'] && $status === 'Upcoming') { ?>
-                                    <a class="btn btn-sm btn-outline-primary" href="events.php?edit=<?= (int) $ev['id'] ?>">Edit</a>
-                                    <form method="post" action="events.php" class="d-inline" onsubmit="return confirm('Delete this event?');">
-                                        <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-                                        <input type="hidden" name="action" value="delete">
-                                        <input type="hidden" name="id" value="<?= (int) $ev['id'] ?>">
-                                        <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button>
-                                    </form>
-                                <?php } ?>
-                            </td>
-                        </tr>
-                    <?php } ?>
-                </tbody>
-            </table>
+        <div class="pg-alert pg-alert-info">All orders scanned while this event runs go to the chosen data center. Once it starts it can't be edited or deleted.</div>
+        <div class="mt-auto d-flex gap-2 justify-content-end">
+            <button type="button" class="pg-btn" data-bs-dismiss="offcanvas">Cancel</button>
+            <button type="submit" class="pg-btn pg-btn-primary"><?= $form['id'] ? 'Save changes' : 'Create event' ?></button>
         </div>
-
-        <?php if ($pages > 1) { ?>
-            <nav>
-                <ul class="pagination">
-                    <?php for ($p = 1; $p <= $pages; $p++) { ?>
-                        <li class="page-item <?= $p === $page ? 'active' : '' ?>">
-                            <a class="page-link" href="events.php?page=<?= $p ?><?= $showLegacy ? '&legacy=1' : '' ?>"><?= $p ?></a>
-                        </li>
-                    <?php } ?>
-                </ul>
-            </nav>
-        <?php } ?>
-    </div>
-</body>
-
-</html>
+    </form>
+</div>
+<?php admin_footer(); ?>
+<script>
+    $(function () {
+        var drawerEl = document.getElementById('eventDrawer');
+        var drawer = new bootstrap.Offcanvas(drawerEl);
+        <?php if ($showForm) { ?>drawer.show();<?php } ?>
+        $('#newEvent').on('click', function (e) {
+            e.preventDefault();
+            var f = drawerEl.querySelector('form');
+            if (f.querySelector('[name=id]').value !== '0') { location.href = 'events.php?new=1'; return; }
+            drawer.show();
+        });
+        drawerEl.addEventListener('shown.bs.offcanvas', function () { $('#name').trigger('focus'); });
+        $('#legacy').on('change', function () {
+            var p = new URLSearchParams(location.search);
+            p.delete('page'); p.delete('edit'); p.delete('new');
+            if (this.checked) p.set('legacy', '1'); else p.delete('legacy');
+            location.href = 'events.php' + (p.toString() ? '?' + p : '');
+        });
+    });
+</script>
+<?php admin_close(); ?>

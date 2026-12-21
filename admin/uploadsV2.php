@@ -1,7 +1,7 @@
 <?php
+require_once('checkLogin.php');
 require('../connection.php');
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
+require_once('_layout.php');
 error_reporting(E_ALL);
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 header('Content-Type: text/html; charset=utf-8');
@@ -103,45 +103,23 @@ if (isset($_FILES['excelFile']) && $_FILES['excelFile']['error'] == 0) {
         "message" => "Error: No file uploaded or an error occurred during the upload."
     );
 }
+
+$result = $response[0];
+admin_header($mysql, 'articles', 'Upload result', 'Articles read from your CSV file');
 ?>
-
-<!DOCTYPE html>
-<html lang="en">
-
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Articles | Paragon</title>
-    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.1/jquery.min.js"></script>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-
-</head>
-
-<body>
-    <div class="section bg-info" style="position: fixed; width: 100vw; height: 100vh; margin: 0; padding: 0; top: 0; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; align-items:center;">
-        <div class="data card">
-            <div class="card-header">
-                <i class="bi bi-arrow-left" width="50px" height="50px" onclick="location.replace('articleV2.php')"></i>
+<div class="pg-card pg-pad d-flex flex-column gap-3" style="max-width: 720px">
+    <?php if (isset($result['status']) && $result['status'] === false) { ?>
+        <div class="pg-alert pg-alert-err"><?= admin_e($result['message']) ?></div>
+    <?php } else { ?>
+        <div class="pg-alert pg-alert-ok"><?= (int) $result['suceessJobs'] ?> row<?= (int) $result['suceessJobs'] === 1 ? '' : 's' ?> added<?= (int) $result['failedJobs'] ? ', ' . (int) $result['failedJobs'] . ' failed' : '' ?>.</div>
+        <?php $problems = array_values(array_filter($result['Jobs'], function ($j) { return strpos($j, 'Success') !== 0; })); ?>
+        <?php if ($problems) { ?>
+            <div>
+                <span class="pg-label">Rows that were skipped</span>
+                <ul class="m-0 ps-3" style="max-height: 320px; overflow: auto"><?php foreach ($problems as $p) { ?><li><?= admin_e($p) ?></li><?php } ?></ul>
             </div>
-            <div class="card-body" style="height: 400px; width: 400px;">
-                <div class="data w-100" style="height: 100%; overflow: scroll">
-                   <?="<pre>".json_encode($response, JSON_PRETTY_PRINT)."<pre>"?> 
-                </div>
-            </div>
-            <div class="card-header">
-                <button class="btn btn-success bg-gradient w-100 p-2"  onclick="location.replace('articleV2.php')">Aknowledged</button>
-            </div>
-        </div>
-    </div>
-
-    <script>
-        document.getElementById("excelFile").addEventListener("change", function() {
-            // Submit the form when a file is selected
-            document.getElementById("excelForm").submit();
-        });
-    </script>
-
-</body>
-
-</html>
+        <?php } ?>
+    <?php } ?>
+    <div><a class="pg-btn pg-btn-primary" href="articleV2.php">Back to articles</a></div>
+</div>
+<?php admin_footer(); admin_close(); ?>
