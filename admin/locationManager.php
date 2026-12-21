@@ -5,8 +5,10 @@ header("Content-Type: text/html");
 if (!isset($_GET['id'])) {
   header('location:index.php');
 }
-$id = $_GET['id'];
+$id = (int) $_GET['id'];
 $data = mysqli_fetch_assoc(mysqli_query($mysql, "SELECT * FROM location where id = '$id' limit 1"));
+// Events whose orders can be on this data center: its own events plus legacy months.
+$eventOptions = mysqli_query($mysql, "SELECT id, name, start_at, is_legacy FROM events WHERE location_id = $id OR is_legacy = 1 ORDER BY start_at DESC, id DESC");
 ?>
 <!doctype html>
 <html lang="en">
@@ -179,8 +181,16 @@ $data = mysqli_fetch_assoc(mysqli_query($mysql, "SELECT * FROM location where id
             <li><a class="dropdown-item" onclick="change_time_value('date')">Date</a></li>
             <hr>
             <li><a class="dropdown-item" onclick="change_time_value('month')">Month</a></li>
+            <hr>
+            <li><a class="dropdown-item" onclick="change_time_value('event')">Event</a></li>
           </ul>
           <input type="date" class="form-control" id="filter_time_value" name="filter_time_value" required>
+          <select class="form-select" id="filter_event_value" name="filter_time_value" disabled style="display:none;">
+            <option value="">Select an event</option>
+            <?php while ($ev = mysqli_fetch_assoc($eventOptions)) { ?>
+              <option value="<?= (int) $ev['id'] ?>"><?= htmlspecialchars($ev['name']) ?> (<?= date('d M Y', strtotime($ev['start_at'])) ?>)</option>
+            <?php } ?>
+          </select>
           <input type="hidden" id="filter_time_type" name="filter_time_type" value="date" required>
           <input type="hidden" id="filter_id" name="filter_id" value="<?= $_REQUEST['id'] ?>" required>
         </div>
@@ -201,7 +211,7 @@ $data = mysqli_fetch_assoc(mysqli_query($mysql, "SELECT * FROM location where id
       </div>
 
       <div class="row mt-3">
-        <div class="col-12 text-center"><button class="w-100 btn btn-danger" onclick="do_with_filter('delete')">DELETE</button></div>
+        <div class="col-12 text-center"><button class="w-100 btn btn-danger" id="filter_delete_btn" onclick="do_with_filter('delete')">DELETE</button></div>
       </div>
 
     </div>
@@ -210,19 +220,32 @@ $data = mysqli_fetch_assoc(mysqli_query($mysql, "SELECT * FROM location where id
 
   <script>
     function change_time_value(val) {
+      var isEvent = (val == 'event');
+      // Only one of the two inputs named filter_time_value is enabled (and so submitted).
+      $("#filter_time_value").prop("disabled", isEvent).toggle(!isEvent);
+      $("#filter_event_value").prop("disabled", !isEvent).toggle(isEvent);
+      // Delete works by date or month only.
+      $("#filter_delete_btn").prop("disabled", isEvent);
       if (val == 'date') {
         $("#filter_time_select").html("Date");
         $("#filter_time_type").val("date");
         $("#filter_time_value").attr("type", "date");
-      } else {
+      } else if (val == 'month') {
         $("#filter_time_select").html("Month");
         $("#filter_time_type").val("month");
         $("#filter_time_value").attr("type", "month");
+      } else {
+        $("#filter_time_select").html("Event");
+        $("#filter_time_type").val("event");
       }
     }
 
+    function current_filter_value() {
+      return $("#filter_time_type").val() == "event" ? $("#filter_event_value").val() : $("#filter_time_value").val();
+    }
+
     function do_with_filter(key) {
-      if ($("#filter_time_value").val() == "") {
+      if (current_filter_value() == "") {
         $("#filter_time_value_error").css("visibility", "");
       } else {
         $("#filter_time_value_error").css("visibility", "hidden");

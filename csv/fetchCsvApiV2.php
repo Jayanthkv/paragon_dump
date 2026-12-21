@@ -1,5 +1,6 @@
 <?php
 require('../connection.php');
+require_once('../lib/events.php');
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -38,7 +39,19 @@ if (isset($_REQUEST['serverkey']) && isset($_REQUEST['page']) && isset($_REQUEST
     $mobile = mysqli_real_escape_string($mysql, trim($_REQUEST['mobile']));
 
     // Calculate offset
+    $page = max(1, $page);
+    $limit = max(1, $limit);
     $offset = ($page - 1) * $limit;
+
+    // While an event is running, list this customer's orders in that event (they may
+    // be logged to a different data center than the app's server key). Otherwise
+    // keep the old behaviour: today's orders on the app's server.
+    $activeEvent = getActiveEvent($mysql);
+    if ($activeEvent) {
+        $scopeSql = "event_id = " . (int) $activeEvent['id'] . " AND mobile_number = '$mobile'";
+    } else {
+        $scopeSql = "server_key = '$serverkey' AND mobile_number = '$mobile' AND acutal_date = '$present_date'";
+    }
 
     // First query to calculate total quantities without pagination
     $totalQuantityQuery = "SELECT 
@@ -56,9 +69,7 @@ if (isset($_REQUEST['serverkey']) && isset($_REQUEST['page']) && isset($_REQUEST
                             SUM(CASE WHEN type = 'Pair' AND consumer_key = 4 THEN quantity ELSE 0 END) AS total_pair_quantity_slikers,
                             SUM(CASE WHEN type = 'Carton' AND consumer_key = 4 THEN quantity ELSE 0 END) AS total_carton_quantity_slikers
                         FROM csv_data_new
-                        WHERE server_key = '$serverkey'
-                        AND mobile_number = '$mobile'
-                        AND acutal_date = '$present_date'";
+                        WHERE $scopeSql";
     
     $totalQuantityResult = mysqli_query($mysql, $totalQuantityQuery);
     
@@ -81,9 +92,7 @@ if (isset($_REQUEST['serverkey']) && isset($_REQUEST['page']) && isset($_REQUEST
 
     // Second query to get paginated data
     $paginatedQuery = "SELECT * FROM csv_data_new
-                       WHERE server_key = '$serverkey' 
-                       AND mobile_number = '$mobile' 
-                       AND acutal_date = '$present_date' 
+                       WHERE $scopeSql
                        ORDER BY id DESC 
                        LIMIT $offset, $limit";
     
