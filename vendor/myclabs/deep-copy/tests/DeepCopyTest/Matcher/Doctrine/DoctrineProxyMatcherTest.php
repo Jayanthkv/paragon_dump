@@ -1,17 +1,17 @@
-<?php declare(strict_types=1);
+<?php
 
-namespace DeepCopyTest\Matcher\Doctrine;
+namespace DeepCopyTest\Matcher;
 
 use BadMethodCallException;
 use DeepCopy\Matcher\Doctrine\DoctrineProxyMatcher;
-use Doctrine\Persistence\Proxy;
-use PHPUnit\Framework\TestCase;
+use Doctrine\Common\Persistence\Proxy;
+use PHPUnit_Framework_TestCase;
 use stdClass;
 
 /**
  * @covers \DeepCopy\Matcher\Doctrine\DoctrineProxyMatcher
  */
-class DoctrineProxyMatcherTest extends TestCase
+class DoctrineProxyMatcherTest extends PHPUnit_Framework_TestCase
 {
     /**
      * @dataProvider providePairs
@@ -39,7 +39,7 @@ class FooProxy implements Proxy
     /**
      * @inheritdoc
      */
-    public function __load(): void
+    public function __load()
     {
         throw new BadMethodCallException();
     }
@@ -47,7 +47,7 @@ class FooProxy implements Proxy
     /**
      * @inheritdoc
      */
-    public function __isInitialized(): bool
+    public function __isInitialized()
     {
         throw new BadMethodCallException();
     }

@@ -1,15 +1,15 @@
-<?php declare(strict_types=1);
+<?php
 
 namespace DeepCopyTest\TypeFilter;
 
 use DeepCopy\TypeFilter\ReplaceFilter;
-use PHPUnit\Framework\TestCase;
+use PHPUnit_Framework_TestCase;
 use stdClass;
 
 /**
  * @covers \DeepCopy\TypeFilter\ReplaceFilter
  */
-class ReplaceFilterTest extends TestCase
+class ReplaceFilterTest extends PHPUnit_Framework_TestCase
 {
     public function test_it_returns_the_callback_called_with_the_given_object()
     {

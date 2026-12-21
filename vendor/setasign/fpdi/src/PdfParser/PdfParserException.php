@@ -4,7 +4,7 @@
  * This file is part of FPDI
  *
  * @package   setasign\Fpdi
- * @copyright Copyright (c) 2026 Setasign GmbH & Co. KG (https://www.setasign.com)
+ * @copyright Copyright (c) 2024 Setasign GmbH & Co. KG (https://www.setasign.com)
  * @license   http://opensource.org/licenses/mit-license The MIT License
  */
 
@@ -46,14 +46,4 @@ class PdfParserException extends FpdiException
      * @var int
      */
     const INVALID_DATA_SIZE = 0x0006;
-
-    /**
-     * @var int
-     */
-    const MAX_NESTED_OBJECT_COUNT_REACHED = 0x0007;
-
-    /**
-     * @var int
-     */
-    const MAX_NESTED_OBJECT_LEVEL_REACHED = 0x0008;
 }

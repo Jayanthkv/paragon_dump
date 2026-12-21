@@ -4,7 +4,7 @@
  * This file is part of FPDI
  *
  * @package   setasign\Fpdi
- * @copyright Copyright (c) 2026 Setasign GmbH & Co. KG (https://www.setasign.com)
+ * @copyright Copyright (c) 2024 Setasign GmbH & Co. KG (https://www.setasign.com)
  * @license   http://opensource.org/licenses/mit-license The MIT License
  */
 
@@ -25,18 +25,11 @@ class PdfDictionary extends PdfType
      * @param Tokenizer $tokenizer
      * @param StreamReader $streamReader
      * @param PdfParser $parser
-     * @param int $level
-     * @param int $valueCount
      * @return bool|self
      * @throws PdfTypeException
      */
-    public static function parse(
-        Tokenizer $tokenizer,
-        StreamReader $streamReader,
-        PdfParser $parser,
-        int $level = 0,
-        int &$valueCount = 0
-    ) {
+    public static function parse(Tokenizer $tokenizer, StreamReader $streamReader, PdfParser $parser)
+    {
         $entries = [];
 
         while (true) {
@@ -46,7 +39,7 @@ class PdfDictionary extends PdfType
                 break;
             }
 
-            $key = $parser->readValue($token, null, $level + 1, $valueCount);
+            $key = $parser->readValue($token);
             if ($key === false) {
                 return false;
             }
@@ -66,7 +59,7 @@ class PdfDictionary extends PdfType
             }
 
 
-            $value = $parser->readValue(null, null, $level + 1, $valueCount);
+            $value = $parser->readValue();
             if ($value === false) {
                 return false;
             }
@@ -81,8 +74,7 @@ class PdfDictionary extends PdfType
                 break;
             }
 
-            // ensure unique entries
-            $entries[PdfName::escape(PdfName::unescape($key->value))] = $value;
+            $entries[$key->value] = $value;
         }
 
         $v = new self();
@@ -114,15 +106,20 @@ class PdfDictionary extends PdfType
      * @return PdfNull|PdfType
      * @throws PdfTypeException
      */
-    public static function get($dictionary, $key, ?PdfType $default = null)
+    public static function get($dictionary, $key, $default = null)
     {
+        if ($default !== null && !($default instanceof PdfType)) {
+            throw new \InvalidArgumentException('Default value must be an instance of PdfType or null');
+        }
         $dictionary = self::ensure($dictionary);
 
         if (isset($dictionary->value[$key])) {
             return $dictionary->value[$key];
         }
 
-        return $default ?? new PdfNull();
+        return $default === null
+            ? new PdfNull()
+            : $default;
     }
 
     /**

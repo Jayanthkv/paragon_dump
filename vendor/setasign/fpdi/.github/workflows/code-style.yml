@@ -1,53 +1,44 @@
 name: Code Style
-on:
-  push:
-    branches: [ "master" ]
-  pull_request:
-    branches: [ "master" ]
-  workflow_dispatch:
-
-permissions: {}
-
+on: [pull_request]
 jobs:
   phpcs:
     name: phpcs
     runs-on: ubuntu-latest
-    permissions:
-      code-quality: write
-    
     steps:
       - name: Check out code into the workspace
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
+        uses: actions/checkout@v2
 
       - name: Install php
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.5"
+          php-version: "5.6"
 
       - name: Install dependencies
         run: composer update --dev --no-interaction --prefer-dist --no-progress --no-suggest --ansi
 
-      - name: Run phpcs
-        run: ./vendor-bin/phpcs/vendor/bin/phpcs -q --report=checkstyle src
+      - name: PHPCS check
+        uses: chekalsky/phpcs-action@v1
+        with:
+          phpcs_bin_path: './vendor/bin/phpcs'
+          enable_warnings: true
 
   phpstan:
     name: phpstan
     runs-on: ubuntu-latest
     steps:
       - name: Check out code into the workspace
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
+        uses: actions/checkout@v2
 
       - name: Install php
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.5"
+          php-version: "7.4"
 
       - name: Install dependencies
         run: composer update --dev --no-interaction --prefer-dist --no-progress --no-suggest --ansi
 
+      - name: Require phpstan
+        run: composer require --dev phpstan/phpstan --no-interaction
+
       - name: Run phpstan
-        run: ./vendor-bin/phpstan/vendor/bin/phpstan analyse --no-progress
+        run: php ./vendor/phpstan/phpstan/phpstan.phar analyse --no-progress

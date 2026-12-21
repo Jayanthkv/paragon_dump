@@ -1,12 +1,36 @@
 <?php
-
+// connection.php hides errors, so a failure here would be a blank 500. Show the reason instead.
+register_shutdown_function(function () {
+    $err = error_get_last();
+    if ($err && in_array($err['type'], array(E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR), true)) {
+        if (!headers_sent()) {
+            header('Content-Type: text/plain; charset=utf-8');
+        }
+        echo "Export failed: " . $err['message'] . ' (' . basename($err['file']) . ':' . $err['line'] . ")\nPHP " . PHP_VERSION;
+    }
+});
+set_exception_handler(function ($e) {
+    if (!headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: text/plain; charset=utf-8');
+    }
+    echo 'Export failed: ' . get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ")\nPHP " . PHP_VERSION;
+});
 require_once '../vendor/autoload.php';
 require_once('checkLogin.php');
 require('../connection.php');
 require_once('../lib/events.php');
 
-// mPDF 8 runs on PHP 7 and 8. Its temp files go to the system temp folder, which is always writable.
-$mpdf = new \Mpdf\Mpdf(array('tempDir' => sys_get_temp_dir() . '/mpdf'));
+// mPDF 8 runs on PHP 7 and 8. Its temp files go to the system temp folder when allowed.
+$tempDir = rtrim(sys_get_temp_dir(), '/\\') . '/mpdf';
+if (!@is_dir($tempDir)) {
+    @mkdir($tempDir, 0775, true);
+}
+if (!@is_writable($tempDir)) {
+    // Some shared hosts don't allow the system temp folder; use mPDF's own tmp folder.
+    $tempDir = __DIR__ . '/../vendor/mpdf/mpdf/tmp';
+}
+$mpdf = new \Mpdf\Mpdf(array('tempDir' => $tempDir));
 
 $id = (int) ($_REQUEST['filter_id'] ?? 0);
 $location_data = events_one($mysql, "SELECT * FROM location WHERE id = " . (int) $id . " LIMIT 1");

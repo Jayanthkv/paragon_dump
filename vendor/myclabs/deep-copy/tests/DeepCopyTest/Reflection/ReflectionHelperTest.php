@@ -1,17 +1,16 @@
-<?php declare(strict_types=1);
+<?php
 
 namespace DeepCopyTest\Reflection;
 
-use DeepCopy\Exception\PropertyException;
 use DeepCopy\Reflection\ReflectionHelper;
-use PHPUnit\Framework\TestCase;
+use PHPUnit_Framework_TestCase;
 use ReflectionClass;
 use ReflectionProperty;
 
 /**
  * @covers \DeepCopy\Reflection\ReflectionHelper
  */
-class ReflectionHelperTest extends TestCase
+class ReflectionHelperTest extends PHPUnit_Framework_TestCase
 {
     public function test_it_retrieves_the_object_properties()
     {
@@ -61,11 +60,13 @@ class ReflectionHelperTest extends TestCase
         ];
     }
 
+    /**
+     * @expectedException \DeepCopy\Exception\PropertyException
+     */
     public function test_it_cannot_retrieve_a_non_existent_prperty()
     {
         $object = new ReflectionHelperTestChild();
 
-        $this->expectException(PropertyException::class);
         ReflectionHelper::getProperty($object, 'non existent property');
     }
 }
