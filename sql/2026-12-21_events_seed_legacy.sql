@@ -10,7 +10,7 @@ SELECT CONCAT('Legacy ', DATE_FORMAT(m.month_start, '%b %Y')),
        1
   FROM (SELECT DISTINCT STR_TO_DATE(DATE_FORMAT(acutal_date, '%Y-%m-01'), '%Y-%m-%d') AS month_start
           FROM csv_data_new
-         WHERE event_id IS NULL AND acutal_date IS NOT NULL) m
+         WHERE event_id IS NULL AND acutal_date IS NOT NULL AND acutal_date >= '1000-01-01') m
  WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.is_legacy = 1 AND e.start_at = m.month_start);
 
 UPDATE csv_data_new c
@@ -20,5 +20,5 @@ UPDATE csv_data_new c
    SET c.event_id = e.id
  WHERE c.event_id IS NULL;
 
--- Check: should return 0 (rows without a date stay without an event)
-SELECT COUNT(*) AS rows_without_event FROM csv_data_new WHERE event_id IS NULL AND acutal_date IS NOT NULL;
+-- Check: should return 0 (rows with no date or an empty 0000-00-00 date stay without an event)
+SELECT COUNT(*) AS rows_without_event FROM csv_data_new WHERE event_id IS NULL AND acutal_date IS NOT NULL AND acutal_date >= '1000-01-01';
