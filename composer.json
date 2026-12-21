@@ -1,6 +1,7 @@
 {
     "require": {
-        "mpdf/mpdf": "^8.2"
+        "mpdf/mpdf": "^8.2",
+        "shuchkin/simplexlsxgen": "^1.5"
     },
     "config": {
         "platform": {
