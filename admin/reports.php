@@ -78,7 +78,9 @@ admin_header($mysql, 'reports', 'Reports', 'Pick a server, then one of its event
         <div class="pg-gap">
             <button type="button" class="pg-btn pg-btn-primary" id="viewBtn">View orders</button>
             <button type="button" class="pg-btn" id="excelBtn">Export Excel</button>
-            <button type="button" class="pg-btn" id="pdfBtn">Export PDF</button>
+            <?php if (extension_loaded('mbstring')) { /* mPDF needs mbstring; hidden until the host enables it */ ?>
+                <button type="button" class="pg-btn" id="pdfBtn">Export PDF</button>
+            <?php } ?>
             <button type="button" class="pg-btn pg-btn-danger" id="deleteBtn" title="Orders of an event can't be bulk deleted" disabled>Delete…</button>
         </div>
     </div>
