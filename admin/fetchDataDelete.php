@@ -1,8 +1,9 @@
 <?php
+require_once('checkLogin.php');
 require('../connection.php');
 header("Content-Type: text/html");
 
-$id = $_REQUEST['filter_id'];
+$id = (int) ($_REQUEST['filter_id'] ?? 0);
 $data = mysqli_fetch_assoc(mysqli_query($mysql, "SELECT * FROM location where id = '$id' limit 1"));
 
 

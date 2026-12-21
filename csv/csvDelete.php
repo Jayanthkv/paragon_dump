@@ -1,5 +1,6 @@
 <?php
 require('../connection.php');
+require_once('../lib/events.php');
 //check weather request method is post
 if($_SERVER['REQUEST_METHOD'] != 'POST'){
     http_response_code(403);
@@ -43,7 +44,14 @@ if(empty($accesskey['app_access_key'])){
 $mobileNum = mysqli_real_escape_string($mysql,$_REQUEST['mobile']);
 $article = mysqli_real_escape_string($mysql,$_REQUEST['article']);
 
-$checkuserquery = mysqli_query($mysql,"SELECT * FROM csv_data_new WHERE qr LIKE '$article' and mobile_number = '$mobileNum'");
+// Orders can only be deleted while their event is running, and only that event's rows.
+$event = getActiveEvent($mysql);
+if (!$event) {
+    events_json_reject(403, 'This event has ended, so the order can no longer be deleted.');
+}
+$eventId = (int) $event['id'];
+
+$checkuserquery = mysqli_query($mysql,"SELECT * FROM csv_data_new WHERE qr = '$article' and mobile_number = '$mobileNum' and event_id = $eventId");
 $checkuser = mysqli_fetch_array($checkuserquery);
 //check weather email address already exists or not
 if(empty($checkuser['id'])){
@@ -58,7 +66,7 @@ if(empty($checkuser['id'])){
     exit;
 }
 
-$createuserquery = "DELETE from csv_data_new where qr LIKE '$article' and mobile_number = '$mobileNum' ";
+$createuserquery = "DELETE from csv_data_new where qr = '$article' and mobile_number = '$mobileNum' and event_id = $eventId";
 $runcreateusersquery = mysqli_query($mysql,$createuserquery);
 // check if user created or not.
 if($runcreateusersquery){

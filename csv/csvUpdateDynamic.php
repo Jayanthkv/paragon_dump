@@ -1,5 +1,6 @@
 <?php
 require('../connection.php');
+require_once('../lib/events.php');
 try {
     //check weather request method is post
     if ($_SERVER['REQUEST_METHOD'] != 'POST') {
@@ -63,14 +64,30 @@ try {
     $mobile = mysqli_real_escape_string($mysql, trim($_POST['mobile']));
     $type = mysqli_real_escape_string($mysql, trim($_POST['type']));
     $town = mysqli_real_escape_string($mysql, trim($_POST['town']));
-    $retailType = $_POST['retailType'];
+    $retailType = mysqli_real_escape_string($mysql, trim($_POST['retailType'] ?? ''));
+
+    // Orders can only be changed while their event is running.
+    $event = getActiveEvent($mysql);
+    if (!$event) {
+        events_json_reject(403, 'This event has ended, so the order can no longer be changed.');
+    }
+    $eventId = (int) $event['id'];
+    if (!orderExistsInEvent($mysql, trim($_POST['qr']), trim($_POST['mobile']), $eventId)) {
+        events_json_reject(404, 'No order for this item in the current event. Scan it again to place a new order.');
+    }
     $time = date('Y-m-d');
     $arrSizeList = [];
     $present_date = date('Y-m-d');
 
     // Size system
     $consumerSizes = json_decode($_POST['consumerSizes'], true);
-    $queryDbSizes = mysqli_query($mysql, "SELECT DISTINCT consumer_size as size FROM csv_data_new WHERE qr = '$qr' and mobile_number  = '$mobile'");
+    if (!is_array($consumerSizes)) {
+        events_json_fail(400, 'Invalid Parameters');
+    }
+    foreach ($consumerSizes as $i => $row) {
+        $consumerSizes[$i]['size'] = mysqli_real_escape_string($mysql, (string) $row['size']);
+    }
+    $queryDbSizes = mysqli_query($mysql, "SELECT DISTINCT consumer_size as size FROM csv_data_new WHERE qr = '$qr' and mobile_number  = '$mobile' and event_id = $eventId");
     $dbSizes = array_column(mysqli_fetch_all($queryDbSizes, MYSQLI_ASSOC), 'size');
     $incomingSizes = array_column($consumerSizes, 'size');
     $incomingQuantities = array_column($consumerSizes, 'quantity');
@@ -121,7 +138,7 @@ try {
 
     if ($deleteSizes) {
         foreach ($deleteSizes as $dvalue) {
-            $q = "DELETE FROM csv_data_new WHERE qr = '$qr' and mobile_number = '$mobile' and consumer_size = '$dvalue'";
+            $q = "DELETE FROM csv_data_new WHERE qr = '$qr' and mobile_number = '$mobile' and event_id = $eventId and consumer_size = '$dvalue'";
             $r = mysqli_query($mysql, $q);
         }
     }
@@ -141,6 +158,7 @@ try {
               acutal_date = '$time' 
           WHERE qr = '$qr' 
           AND mobile_number = '$mobile' 
+          AND event_id = $eventId
           AND consumer_size = '$uvalue'";
             $r = mysqli_query($mysql, $q);
         }
@@ -149,8 +167,10 @@ try {
 
     $ti = date('d-m-Y h:i A', time());
     $ai = date('Y-m-d', time());
-    $qi = mysqli_query($mysql, "SELECT * FROM csv_data_new WHERE qr = '$qr' and mobile_number  = '$mobile' limit 1");
-    $vi = mysqli_fetch_assoc($qi);
+    $qi = mysqli_query($mysql, "SELECT * FROM csv_data_new WHERE qr = '$qr' and mobile_number  = '$mobile' and event_id = $eventId limit 1");
+    $vi = array_map(function ($v) use ($mysql) {
+        return $v === null ? '' : mysqli_real_escape_string($mysql, (string) $v);
+    }, mysqli_fetch_assoc($qi) ?: array());
 
     if ($incomingSizes) {
         foreach ($insertSizes as $ivalue) {
@@ -160,7 +180,7 @@ try {
             // build insert using $vi values + overrides
             $createuserquery = "
         INSERT INTO csv_data_new 
-            (qr, name, quantity, dealer, shop_name, mobile_number, type, town, consumer, consumer_size, consumer_key, retailType, server_key, server, time, acutal_date)
+            (qr, name, quantity, dealer, shop_name, mobile_number, type, town, consumer, consumer_size, consumer_key, retailType, server_key, server, time, acutal_date, event_id)
         VALUES 
             ('{$vi['qr']}',
              '{$vi['name']}',
@@ -177,7 +197,8 @@ try {
              '{$vi['server_key']}',
              '{$vi['server']}',
              '{$vi['time']}',
-             '{$vi['acutal_date']}'
+             '{$vi['acutal_date']}',
+             $eventId
             )";
 
             $runcreateusersquery = mysqli_query($mysql, $createuserquery);

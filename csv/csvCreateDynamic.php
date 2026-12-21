@@ -1,5 +1,6 @@
 <?php
 require('../connection.php');
+require_once('../lib/events.php');
 // ini_set('display_errors', 1);
 // ini_set('display_startup_errors', 1);
 // error_reporting(E_ALL);
@@ -80,9 +81,22 @@ if (strpos(strtolower($consumer), 'scheme 1') !== false) {
 } else {
     $consumer_key = 0;
 }
-$retailType = $_POST['retailType'];
-$serverkey = mysqli_real_escape_string($mysql, trim($_POST['serverkey']));
-$server = mysqli_real_escape_string($mysql, trim($_POST['server']));
+$retailType = mysqli_real_escape_string($mysql, trim($_POST['retailType'] ?? ''));
+// Orders can only be placed while an event is running, and always go to the
+// event's data center, whatever server key the app sends.
+$event = getActiveEvent($mysql);
+if (!$event) {
+    events_json_reject(403, 'No event is running right now, so orders cannot be placed.');
+}
+if (empty($event['location_key'])) {
+    events_json_reject(503, 'This event has no data center configured. Please contact the admin.');
+}
+$eventId = (int) $event['id'];
+$serverkey = mysqli_real_escape_string($mysql, $event['location_key']);
+$server = mysqli_real_escape_string($mysql, $event['location_name']);
+if (orderExistsInEvent($mysql, trim($_POST['qr']), trim($_POST['mobile']), $eventId)) {
+    events_json_reject(409, 'You have already ordered this item in this event. Scan it again to edit the order.');
+}
 $time = date('d-m-Y h:i A', time());
 $actual_date = date('Y-m-d', time());
 
@@ -99,7 +113,13 @@ if (strlen($mobile) !== 10) {
     exit;
 }
 
-foreach (json_decode($consumerSizes, true) as $key => $value) {
+$sizeRows = json_decode($consumerSizes, true);
+if (!is_array($sizeRows) || count($sizeRows) === 0) {
+    events_json_fail(400, 'Invalid Parameters');
+}
+
+// Validate every size before inserting any, so a bad row can't leave a half-saved order.
+foreach ($sizeRows as $key => $value) {
     if (!preg_match('/^[0-9]+$/', $value['quantity'])) {
         http_response_code(200);
         $responce = array(
@@ -121,9 +141,12 @@ foreach (json_decode($consumerSizes, true) as $key => $value) {
         echo json_encode($responce);
         exit;
     }
-    $quantity = $value['quantity'];
-    $consumerSize = $value['size'];
-    $createuserquery = "INSERT INTO csv_data_new (qr,name,quantity,dealer,shop_name,mobile_number,type,town,consumer,consumer_size,consumer_key,retailType,server_key,server,time,acutal_date) VALUES ('$qr','$name','$quantity','$dealer','$shop','$mobile','$type','$town','$consumer','$consumerSize','$consumer_key','$retailType','$serverkey','$server','$time','$actual_date')";
+}
+
+foreach ($sizeRows as $value) {
+    $quantity = (int) $value['quantity'];
+    $consumerSize = mysqli_real_escape_string($mysql, (string) $value['size']);
+    $createuserquery = "INSERT INTO csv_data_new (qr,name,quantity,dealer,shop_name,mobile_number,type,town,consumer,consumer_size,consumer_key,retailType,server_key,server,time,acutal_date,event_id) VALUES ('$qr','$name','$quantity','$dealer','$shop','$mobile','$type','$town','$consumer','$consumerSize','$consumer_key','$retailType','$serverkey','$server','$time','$actual_date',$eventId)";
     $runcreateusersquery = mysqli_query($mysql, $createuserquery);
 }
 
