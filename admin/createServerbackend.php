@@ -1,44 +1,27 @@
 <?php
+require_once('checkLogin.php');
 require('../connection.php');
-header("Content-Type: text/html");
-$serverName = mysqli_real_escape_string($mysql,trim($_POST['myCountry']));
-$key = mysqli_fetch_assoc(mysqli_query($mysql,"SELECT * FROM location WHERE location LIKE '$serverName' ORDER BY id DESC LIMIT 1"))['location'];
-if(!empty($key)){
-    ?>
-<div class="row p-0 m-0">
-    <div class="col" style="text-align: center;">
-        <img src="https://cdn-icons-png.flaticon.com/512/1680/1680012.png" class="m-auto" alt="success" width="150px" height="150px">
-    </div>
-</div>
-<div class="row p-0 m-0 mt-4">
-    <div class="col" style="text-align: center;">
-        <b><h1>Following server already exists</h1></b>
-    </div>
-</div>
-    <?php
+header('Content-Type: application/json; charset=utf-8');
+
+// Adds a server (data center) and makes its access key. Answers JSON for the Overview page.
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    echo json_encode(array('ok' => false, 'message' => 'Use POST.'));
     exit;
 }
-$key = mysqli_fetch_assoc(mysqli_query($mysql,'SELECT * FROM location order by id desc limit 1'))['id'];
-$accesskey = 'scan_'.rand(10000,99999).$key;
-$query = "INSERT INTO location 
-(location,accesskey)
-VALUES
-('$serverName','$accesskey')";
-$runquery = mysqli_query($mysql,$query);
-if($runquery){
-?>
-<div class="row p-0 m-0">
-    <div class="col" style="text-align: center;">
-        <img src="	https://cdn-icons-png.flaticon.com/512/5709/5709755.png" class="m-auto" alt="success" width="150px" height="150px">
-    </div>
-</div>
-<div class="row p-0 m-0 mt-4">
-    <div class="col" style="text-align: center;">
-        <b><h1>Your new server has been created successfully</h1></b>
-    </div>
-</div>
-<?php
-}else{
-    echo 'somthing went wrong';
+$name = trim((string) ($_POST['myCountry'] ?? ''));
+if ($name === '' || strlen($name) > 100) {
+    echo json_encode(array('ok' => false, 'message' => 'Enter a server name (up to 100 characters).'));
+    exit;
 }
-?>
+$safe = mysqli_real_escape_string($mysql, $name);
+$exists = mysqli_fetch_assoc(mysqli_query($mysql, "SELECT id FROM location WHERE location = '$safe' LIMIT 1"));
+if ($exists) {
+    echo json_encode(array('ok' => false, 'message' => 'A server with this name already exists.'));
+    exit;
+}
+$last = mysqli_fetch_assoc(mysqli_query($mysql, 'SELECT id FROM location ORDER BY id DESC LIMIT 1'));
+$accesskey = 'scan_' . rand(10000, 99999) . ($last ? (int) $last['id'] : 0);
+$ok = mysqli_query($mysql, "INSERT INTO location (location, accesskey) VALUES ('$safe', '$accesskey')");
+echo json_encode($ok
+    ? array('ok' => true, 'accesskey' => $accesskey)
+    : array('ok' => false, 'message' => 'Something went wrong while saving.'));

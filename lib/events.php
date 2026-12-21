@@ -169,6 +169,13 @@ function buildReportFilter($req, $accesskey)
         $types .= 'ii';
         $params[] = (int) $m[1];
         $params[] = (int) $m[2];
+    } elseif ($type === 'range' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)
+        && isset($req['filter_time_to']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($req['filter_time_to']))
+        && $value <= trim($req['filter_time_to'])) {
+        $where[] = 'acutal_date BETWEEN ? AND ?';
+        $types .= 'ss';
+        $params[] = $value;
+        $params[] = trim($req['filter_time_to']);
     } elseif ($type === 'event' && ctype_digit($value)) {
         $where[] = 'event_id = ?';
         $types .= 'i';

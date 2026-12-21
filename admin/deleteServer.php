@@ -1,27 +1,31 @@
 <?php
+require_once('checkLogin.php');
 require('../connection.php');
 header("Content-Type: text/html");
-if(!isset($_REQUEST['id'])){
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !isset($_POST['id'])) {
     echo 'Invalid Parameters';
     exit;
 }
-$id = $_REQUEST['id'];
-$data = mysqli_fetch_assoc(mysqli_query($mysql,"SELECT * FROM location where id = '$id' limit 1"));
+$id = (int) $_POST['id'];
+$data = mysqli_fetch_assoc(mysqli_query($mysql, "SELECT * FROM location where id = $id limit 1"));
+if (!$data) {
+    echo 'That server no longer exists.';
+    exit;
+}
+if ($data['accesskey'] === 'scan_000000') {
+    echo 'The default server can\'t be deleted.';
+    exit;
+}
+$accesskey = mysqli_real_escape_string($mysql, $data['accesskey']);
 
-$accesskey = $data['accesskey'];
-$locationName = $data['location'];
-
-$query = "DELETE FROM location where accesskey = '$accesskey'";
-$runquery = mysqli_query($mysql,$query);
-if($runquery){
-    $query = "DELETE FROM csv_data where server_key = '$accesskey'";
-    $runquery = mysqli_query($mysql,$query);
-    if($runquery){
-        echo 'true';
-    }else{
-        echo 'false';
+$runquery = mysqli_query($mysql, "DELETE FROM location where id = $id");
+if ($runquery) {
+    // Old-table rows for this server (as before). The server is already gone, so report success either way.
+    try {
+        mysqli_query($mysql, "DELETE FROM csv_data where server_key = '$accesskey'");
+    } catch (\Throwable $th) {
     }
-}else{
+    echo 'true';
+} else {
     echo 'false';
 }
-?>
