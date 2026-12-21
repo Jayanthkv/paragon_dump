@@ -12,41 +12,52 @@ function events_now()
     return date('Y-m-d H:i:s');
 }
 
+/**
+ * Plain mysqli queries with escaped values, so these helpers don't depend on
+ * mysqlnd (mysqli_stmt::get_result), which some shared hosts don't have.
+ */
+function events_q($mysql, $v)
+{
+    return "'" . mysqli_real_escape_string($mysql, (string) $v) . "'";
+}
+
+function events_one($mysql, $sql)
+{
+    $res = mysqli_query($mysql, $sql);
+    if (!$res) {
+        return null;
+    }
+    $row = mysqli_fetch_assoc($res);
+    return $row ?: null;
+}
+
 /** The running event joined with its data center, or null. */
 function getActiveEvent($mysql)
 {
-    $now = events_now();
-    $stmt = $mysql->prepare(
+    $now = events_q($mysql, events_now());
+    return events_one(
+        $mysql,
         "SELECT e.*, l.location AS location_name, l.accesskey AS location_key
            FROM events e
            LEFT JOIN location l ON l.id = e.location_id
-          WHERE e.is_legacy = 0 AND e.start_at <= ? AND e.end_at > ?
+          WHERE e.is_legacy = 0 AND e.start_at <= $now AND e.end_at > $now
           ORDER BY e.start_at DESC
           LIMIT 1"
     );
-    $stmt->bind_param('ss', $now, $now);
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
-    return $row ?: null;
 }
 
 /** One event by id, joined with its data center, or null. */
 function getEventById($mysql, $eventId)
 {
     $eventId = (int) $eventId;
-    $stmt = $mysql->prepare(
+    return events_one(
+        $mysql,
         "SELECT e.*, l.location AS location_name, l.accesskey AS location_key
            FROM events e
            LEFT JOIN location l ON l.id = e.location_id
-          WHERE e.id = ?
+          WHERE e.id = $eventId
           LIMIT 1"
     );
-    $stmt->bind_param('i', $eventId);
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
-    return $row ?: null;
 }
 
 /** Upcoming, Running or Ended. */
@@ -66,15 +77,13 @@ function eventStatus($event)
 function eventOverlaps($mysql, $start, $end, $ignoreId = 0)
 {
     $ignoreId = (int) $ignoreId;
-    $stmt = $mysql->prepare(
+    $found = events_one(
+        $mysql,
         "SELECT id FROM events
-          WHERE is_legacy = 0 AND id <> ? AND start_at < ? AND end_at > ?
+          WHERE is_legacy = 0 AND id <> $ignoreId
+            AND start_at < " . events_q($mysql, $end) . " AND end_at > " . events_q($mysql, $start) . "
           LIMIT 1"
     );
-    $stmt->bind_param('iss', $ignoreId, $end, $start);
-    $stmt->execute();
-    $found = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
     return !empty($found);
 }
 
@@ -82,33 +91,29 @@ function eventOverlaps($mysql, $start, $end, $ignoreId = 0)
 function orderExistsInEvent($mysql, $qr, $mobile, $eventId)
 {
     $eventId = (int) $eventId;
-    $stmt = $mysql->prepare(
-        "SELECT id FROM csv_data_new WHERE qr = ? AND mobile_number = ? AND event_id = ? LIMIT 1"
+    $found = events_one(
+        $mysql,
+        "SELECT id FROM csv_data_new
+          WHERE qr = " . events_q($mysql, $qr) . " AND mobile_number = " . events_q($mysql, $mobile) . "
+            AND event_id = $eventId
+          LIMIT 1"
     );
-    $stmt->bind_param('ssi', $qr, $mobile, $eventId);
-    $stmt->execute();
-    $found = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
     return !empty($found);
 }
 
 /** The most recent past event in which this customer ordered this QR, or null. */
 function latestOrderEvent($mysql, $qr, $mobile)
 {
-    $stmt = $mysql->prepare(
+    return events_one(
+        $mysql,
         "SELECT e.id, e.name, MAX(c.acutal_date) AS order_date
            FROM csv_data_new c
            JOIN events e ON e.id = c.event_id
-          WHERE c.qr = ? AND c.mobile_number = ?
+          WHERE c.qr = " . events_q($mysql, $qr) . " AND c.mobile_number = " . events_q($mysql, $mobile) . "
           GROUP BY e.id, e.name, e.start_at
           ORDER BY e.start_at DESC, e.id DESC
           LIMIT 1"
     );
-    $stmt->bind_param('ss', $qr, $mobile);
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
-    return $row ?: null;
 }
 
 /** Send a JSON error in the API's existing response shape and stop. */
@@ -185,17 +190,18 @@ function buildReportFilter($req, $accesskey)
     return array(implode(' AND ', $where), $types, $params);
 }
 
-/** Runs a prepared statement with a dynamic parameter list and returns the statement. */
+/**
+ * Runs a query whose values are "?" placeholders (as built by buildReportFilter),
+ * filling them with escaped values. Returns a mysqli_result.
+ */
 function events_run($mysql, $sql, $types, $params)
 {
-    $stmt = $mysql->prepare($sql);
-    if ($types !== '') {
-        $refs = array($types);
-        foreach ($params as $k => $v) {
-            $refs[] = &$params[$k];
-        }
-        call_user_func_array(array($stmt, 'bind_param'), $refs);
+    $parts = explode('?', $sql);
+    $out = array_shift($parts);
+    foreach ($parts as $k => $part) {
+        $type = isset($types[$k]) ? $types[$k] : 's';
+        $val = $params[$k];
+        $out .= ($type === 'i' ? (string) (int) $val : events_q($mysql, $val)) . $part;
     }
-    $stmt->execute();
-    return $stmt;
+    return mysqli_query($mysql, $out);
 }

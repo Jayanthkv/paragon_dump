@@ -18,20 +18,16 @@ if ($article === '') {
     events_json_fail(403, 'Article not found');
 }
 
-$stmt = $mysql->prepare("SELECT scheme FROM dumpv2 WHERE article = ? ORDER BY id ASC");
-$stmt->bind_param('s', $article);
-$stmt->execute();
-$result = $stmt->get_result();
+$result = mysqli_query($mysql, "SELECT scheme FROM dumpv2 WHERE article = " . events_q($mysql, $article) . " ORDER BY id ASC");
 
-if ($result->num_rows === 0) {
+if (!$result || mysqli_num_rows($result) === 0) {
     events_json_fail(403, 'Invalid Article.');
 }
 
 $scheme = null;
-while ($data = $result->fetch_assoc()) {
+while ($data = mysqli_fetch_assoc($result)) {
     $scheme = $data['scheme'];
 }
-$stmt->close();
 
 $event = getActiveEvent($mysql);
 

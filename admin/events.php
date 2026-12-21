@@ -4,12 +4,27 @@ require('../connection.php');
 require_once('../lib/events.php');
 header("Content-Type: text/html; charset=utf-8");
 
+// connection.php hides all errors, so a failure would be a blank 500 page.
+// Show the reason instead (admins only: checkLogin.php runs first).
+set_exception_handler(function ($e) {
+    http_response_code(500);
+    echo '<div style="font-family:sans-serif;padding:20px"><h3>Events page error</h3><pre>'
+        . htmlspecialchars(get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')')
+        . '</pre><a href="events.php">Back to Events</a></div>';
+});
+register_shutdown_function(function () {
+    $err = error_get_last();
+    if ($err && in_array($err['type'], array(E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR), true)) {
+        echo '<pre style="padding:20px">' . htmlspecialchars($err['message'] . ' (' . basename($err['file']) . ':' . $err['line'] . ')') . '</pre>';
+    }
+});
+
 // Admin: list, create, edit and delete events.
 // An event logs its orders to one data center (location). Events can't overlap,
 // and can only be edited or deleted before they start.
 
 if (empty($_SESSION['events_csrf'])) {
-    $_SESSION['events_csrf'] = bin2hex(random_bytes(16));
+    $_SESSION['events_csrf'] = bin2hex(function_exists('random_bytes') ? random_bytes(16) : openssl_random_pseudo_bytes(16));
 }
 $csrf = $_SESSION['events_csrf'];
 
@@ -41,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $end = parseLocalDateTime($_POST['end_at'] ?? '');
             $locationId = (int) ($_POST['location_id'] ?? 0);
 
-            if ($name === '' || mb_strlen($name) > 150) {
+            if ($name === '' || strlen($name) > 600) {
                 $errors[] = 'Enter an event name (up to 150 characters).';
             }
             if (!$start || !$end) {
@@ -69,14 +84,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if (!$errors) {
                 if ($id > 0) {
-                    $stmt = $mysql->prepare("UPDATE events SET name = ?, start_at = ?, end_at = ?, location_id = ? WHERE id = ?");
-                    $stmt->bind_param('sssii', $name, $start, $end, $locationId, $id);
-                    $stmt->execute();
+                    $ok = mysqli_query($mysql, "UPDATE events SET name = " . events_q($mysql, $name) . ", start_at = " . events_q($mysql, $start)
+                        . ", end_at = " . events_q($mysql, $end) . ", location_id = $locationId WHERE id = $id AND is_legacy = 0");
+                    if (!$ok) { throw new Exception(mysqli_error($mysql)); }
                     $_SESSION['events_notice'] = 'Event updated.';
                 } else {
-                    $stmt = $mysql->prepare("INSERT INTO events (name, start_at, end_at, location_id, is_legacy) VALUES (?, ?, ?, ?, 0)");
-                    $stmt->bind_param('sssi', $name, $start, $end, $locationId);
-                    $stmt->execute();
+                    $ok = mysqli_query($mysql, "INSERT INTO events (name, start_at, end_at, location_id, is_legacy) VALUES ("
+                        . events_q($mysql, $name) . ", " . events_q($mysql, $start) . ", " . events_q($mysql, $end) . ", $locationId, 0)");
+                    if (!$ok) { throw new Exception(mysqli_error($mysql)); }
                     $_SESSION['events_notice'] = 'Event created.';
                 }
                 header('Location: events.php');
@@ -89,9 +104,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif (eventStatus($existing) !== 'Upcoming') {
                 $errors[] = 'This event has already started, so it can no longer be deleted.';
             } else {
-                $stmt = $mysql->prepare("DELETE FROM events WHERE id = ? AND is_legacy = 0");
-                $stmt->bind_param('i', $id);
-                $stmt->execute();
+                $ok = mysqli_query($mysql, "DELETE FROM events WHERE id = $id AND is_legacy = 0");
+                if (!$ok) { throw new Exception(mysqli_error($mysql)); }
                 $_SESSION['events_notice'] = 'Event deleted.';
                 header('Location: events.php');
                 exit;

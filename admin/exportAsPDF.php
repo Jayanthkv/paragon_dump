@@ -8,11 +8,7 @@ require_once('../lib/events.php');
 $mpdf = new mPDF();
 
 $id = (int) ($_REQUEST['filter_id'] ?? 0);
-$stmt = $mysql->prepare("SELECT * FROM location where id = ? limit 1");
-$stmt->bind_param("i", $id);
-$stmt->execute();
-$result = $stmt->get_result();
-$location_data = $result->fetch_assoc();
+$location_data = events_one($mysql, "SELECT * FROM location WHERE id = " . (int) $id . " LIMIT 1");
 
 $accesskey = $location_data['accesskey'];
 $locationName = $location_data['location'];
@@ -25,7 +21,7 @@ if ($filter === null) {
 $query_str = "SELECT * FROM csv_data_new WHERE " . $filter[0] . " ORDER BY id DESC";
 
 try {
-    $query = events_run($mysql, $query_str, $filter[1], $filter[2])->get_result();
+    $query = events_run($mysql, $query_str, $filter[1], $filter[2]);
 } catch (\Throwable $th) {
     print_r($th);
     exit;
