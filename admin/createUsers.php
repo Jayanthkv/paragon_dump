@@ -2,6 +2,7 @@
 require_once("checkLogin.php");
 require('../connection.php'); // $mysql = mysqli_connect(...)
 require_once('_layout.php');
+require_once('../lib/activity.php');
 header('Content-Type: text/html; charset=utf-8');
 
 
@@ -48,13 +49,19 @@ if (isset($_GET['action'])) {
         $town   = mysqli_real_escape_string($mysql, $_POST['town']);
         $user_type = mysqli_real_escape_string($mysql, $_POST['user_type'] ?? 'user');
 
+        $userFields = array('name' => $_POST['name'], 'email' => $_POST['email'], 'mobile' => $_POST['mobile'], 'dealer' => $_POST['dealer'] ?? '',
+            'retailType' => $_POST['retailType'], 'shop' => $_POST['shop'], 'town' => $_POST['town'], 'user_type' => $_POST['user_type'] ?? 'user');
         if ($id) {
+            $beforeUser = mysqli_fetch_assoc(mysqli_query($mysql, "SELECT name, email, mobile, dealer, retailType, shop, town, user_type FROM user WHERE id = $id"));
             // Update user
             $sql = "UPDATE user SET 
                     name='$name', email='$email', mobile='$mobile',
                     dealer='$dealer', retailType='$retailType', shop='$shop', town='$town', user_type='$user_type'
                     WHERE id=$id";
-            mysqli_query($mysql, $sql);
+            if (mysqli_query($mysql, $sql)) {
+                activity_log($mysql, 'user.update', 'user', $userFields['mobile'], 'Changed user ' . $userFields['name'] . ' (' . $userFields['mobile'] . ')',
+                    array('id' => $id, 'before' => $beforeUser, 'after' => $userFields));
+            }
         } else {
             // Create new user
             $password = !empty($_POST['password']) ? password_hash($_POST['password'], PASSWORD_DEFAULT) : null;
@@ -64,7 +71,10 @@ if (isset($_GET['action'])) {
                     (name,email,mobile,dealer,retailType,shop,town,password,actual_date,created_at,user_type) 
                     VALUES 
                     ('$name','$email','$mobile','$dealer','$retailType','$shop','$town','$password','$actual_date','$created_at','$user_type')";
-            mysqli_query($mysql, $sql);
+            if (mysqli_query($mysql, $sql)) {
+                activity_log($mysql, 'user.create', 'user', $userFields['mobile'], 'Added user ' . $userFields['name'] . ' (' . $userFields['mobile'] . ')',
+                    array('id' => (int) mysqli_insert_id($mysql), 'after' => $userFields));
+            }
         }
 
         echo json_encode(['status' => true]);
@@ -74,7 +84,11 @@ if (isset($_GET['action'])) {
     // ❌ Delete user
     if ($action == 'deleteUser') {
         $id = (int)$_POST['id'];
-        mysqli_query($mysql, "DELETE FROM user WHERE id=$id");
+        $beforeUser = mysqli_fetch_assoc(mysqli_query($mysql, "SELECT id, name, email, mobile, dealer, retailType, shop, town, user_type, actual_date FROM user WHERE id = $id"));
+        if (mysqli_query($mysql, "DELETE FROM user WHERE id=$id") && $beforeUser && mysqli_affected_rows($mysql) > 0) {
+            activity_log($mysql, 'user.delete', 'user', $beforeUser['mobile'], 'Deleted user ' . $beforeUser['name'] . ' (' . $beforeUser['mobile'] . ')',
+                array('before' => $beforeUser));
+        }
         echo json_encode(['status' => true]);
         exit;
     }
@@ -83,7 +97,12 @@ if (isset($_GET['action'])) {
     if ($action == 'resetPassword') {
         $id = (int)$_POST['id'];
         $newPass = password_hash("123456", PASSWORD_DEFAULT);
-        mysqli_query($mysql, "UPDATE user SET password='$newPass' WHERE id=$id");
+        if (mysqli_query($mysql, "UPDATE user SET password='$newPass' WHERE id=$id")) {
+            $u = mysqli_fetch_assoc(mysqli_query($mysql, "SELECT name, mobile FROM user WHERE id = $id"));
+            if ($u) {
+                activity_log($mysql, 'user.password_reset', 'user', $u['mobile'], 'Reset password of ' . $u['name'] . ' (' . $u['mobile'] . ') to the default', array('id' => $id));
+            }
+        }
         echo json_encode(['status' => true, 'message' => 'Password reset to 123456']);
         exit;
     }

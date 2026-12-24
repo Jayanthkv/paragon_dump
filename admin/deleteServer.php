@@ -1,6 +1,7 @@
 <?php
 require_once('checkLogin.php');
 require('../connection.php');
+require_once('../lib/activity.php');
 header("Content-Type: text/html");
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !isset($_POST['id'])) {
     echo 'Invalid Parameters';
@@ -20,6 +21,8 @@ $accesskey = mysqli_real_escape_string($mysql, $data['accesskey']);
 
 $runquery = mysqli_query($mysql, "DELETE FROM location where id = $id");
 if ($runquery) {
+    activity_log($mysql, 'server.delete', 'server', $data['location'], 'Deleted server ' . $data['location'] . ' (' . $data['accesskey'] . ')',
+        array('before' => $data));
     // Old-table rows for this server (as before). The server is already gone, so report success either way.
     try {
         mysqli_query($mysql, "DELETE FROM csv_data where server_key = '$accesskey'");

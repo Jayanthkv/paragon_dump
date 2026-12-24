@@ -1,6 +1,7 @@
 <?php
 require('../connection.php');
 require_once('../lib/events.php');
+require_once('../lib/activity.php');
 try {
     //check weather request method is post
     if ($_SERVER['REQUEST_METHOD'] != 'POST') {
@@ -75,6 +76,7 @@ try {
     if (!orderExistsInEvent($mysql, trim($_POST['qr']), trim($_POST['mobile']), $eventId)) {
         events_json_reject(404, 'No order for this item in the current event. Scan it again to place a new order.');
     }
+    $before = activity_order_snapshot($mysql, trim($_POST['qr']), trim($_POST['mobile']), $eventId);
     $time = date('Y-m-d');
     $arrSizeList = [];
     $present_date = date('Y-m-d');
@@ -205,6 +207,11 @@ try {
         }
     }
 
+
+    $after = activity_order_snapshot($mysql, trim($_POST['qr']), trim($_POST['mobile']), $eventId);
+    activity_log($mysql, 'order.update', 'order', trim($_POST['qr']) . ' / ' . trim($_POST['mobile']),
+        'Changed order for ' . trim($_POST['qr']) . ': ' . activity_sizes_text($before ? $before['sizes'] : array()) . ' -> ' . activity_sizes_text($after ? $after['sizes'] : array()),
+        array('before' => $before, 'after' => $after), activity_app_user(trim($_POST['mobile']), trim($_POST['name'])));
 
     // check if user created or not.
     http_response_code(200);

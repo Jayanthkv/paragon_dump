@@ -2,6 +2,7 @@
 require_once('checkLogin.php');
 require('../connection.php');
 require_once('_layout.php');
+require_once('../lib/activity.php');
 error_reporting(E_ALL);
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 header('Content-Type: text/html; charset=utf-8');
@@ -34,40 +35,76 @@ if (isset($_FILES['excelFile']) && $_FILES['excelFile']['error'] == 0) {
             if (strtolower($headers[0]) == strtolower($expectedHeaders[0]) && strtolower($headers[0]) == strtolower($expectedHeaders[0]) && strtolower($headers[0]) == strtolower($expectedHeaders[0])) {
 
                 $txt = [];
+                $addedRows = [];
                 $successJobs = 0;
                 $failedJobs = 0;
+                $skippedJobs = 0;
+                $seenInFile = [];
+                $line = 1;
 
-                // Loop through the remaining CSV rows
+                // Loop through the remaining CSV rows. A row whose article and size
+                // already exist (active), or that repeats an earlier row of this file,
+                // is skipped and listed with the reason.
                 while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
+                    $line++;
 
                     try {
+                        $rawArticle = trim((string) ($data[0] ?? ''));
+                        $rawSize = trim((string) ($data[1] ?? ''));
+                        $rawScheme = trim((string) ($data[2] ?? ''));
+                        $label = "Row $line" . ($rawArticle !== '' ? " ($rawArticle" . ($rawSize !== '' ? ", $rawSize" : '') . ")" : '');
 
-                        if(empty(trim($data[0])) || empty(trim($data[1])) || empty(trim($data[2]))){
-                            
-                            $txt[] = "Error: Any of three cells is empty.";
-
-                        }else{
-
-                            $article = mysqli_real_escape_string($mysql, !empty(trim($data[0])) ? $data[0] : null);
-                            $size = mysqli_real_escape_string($mysql, !empty(trim($data[1])) ? $data[1] : null);
-                            $scheme = mysqli_real_escape_string($mysql, !empty(trim($data[2])) ? $data[2] : null);
-    
-                            $mysqliQuery = mysqli_query($mysql, "INSERT INTO dumpv2 ( article, size, scheme) VALUES ( '$article', '$size', '$scheme' )");
-    
-                            $txt[] = "Success : Article : has been inserted successfully!";
-                            $successJobs++;
+                        if ($rawArticle === '' && $rawSize === '' && $rawScheme === '') {
+                            continue; // blank line
                         }
+                        if ($rawArticle === '' || $rawSize === '' || $rawScheme === '') {
+                            $txt[] = "$label: skipped, a cell is empty (Article, Size and Scheme are all needed).";
+                            $skippedJobs++;
+                            continue;
+                        }
+                        $fileKey = strtolower($rawArticle) . "\n" . strtolower($rawSize);
+                        if (isset($seenInFile[$fileKey])) {
+                            $txt[] = "$label: skipped, same article and size as row " . $seenInFile[$fileKey] . " of this file.";
+                            $skippedJobs++;
+                            continue;
+                        }
+                        $seenInFile[$fileKey] = $line;
+
+                        $existing = mysqli_fetch_assoc(mysqli_query($mysql, "SELECT id, scheme FROM dumpv2 WHERE TRIM(article) = " . events_q($mysql, $rawArticle)
+                            . " AND TRIM(size) = " . events_q($mysql, $rawSize) . " AND deleted_at IS NULL LIMIT 1"));
+                        if ($existing) {
+                            $txt[] = "$label: skipped, already in the article list"
+                                . (strcasecmp(trim((string) $existing['scheme']), $rawScheme) === 0 ? '.' : ' with ' . $existing['scheme'] . ' (the file says ' . $rawScheme . '). Use Edit scheme to change it.');
+                            $skippedJobs++;
+                            continue;
+                        }
+
+                        mysqli_query($mysql, "INSERT INTO dumpv2 (article, size, scheme) VALUES (" . events_q($mysql, $rawArticle) . ", " . events_q($mysql, $rawSize) . ", " . events_q($mysql, $rawScheme) . ")");
+                        if (count($addedRows) < 300) {
+                            $addedRows[] = array('id' => (int) mysqli_insert_id($mysql), 'article' => $rawArticle, 'size' => $rawSize, 'scheme' => $rawScheme);
+                        }
+                        $txt[] = "Success : Article : has been inserted successfully!";
+                        $successJobs++;
 
                     } catch (Exception $th) {
 
-                        $txt[] = $th->getMessage();
+                        $txt[] = "Row $line: failed, " . $th->getMessage();
                         $failedJobs++;
 
                     }
                 }
 
+                if ($successJobs > 0 || $skippedJobs > 0) {
+                    $articles = array_values(array_unique(array_map(function ($r) { return $r['article']; }, $addedRows)));
+                    activity_log($mysql, 'article.upload', 'article', count($articles) === 1 ? $articles[0] : count($articles) . ' articles',
+                        'Uploaded ' . $fileName . ': ' . $successJobs . ' row' . ($successJobs === 1 ? '' : 's') . ' added' . ($skippedJobs ? ', ' . $skippedJobs . ' skipped' : '') . ($failedJobs ? ', ' . $failedJobs . ' failed' : ''),
+                        array('file' => $fileName, 'added' => $successJobs, 'skipped' => $skippedJobs, 'failed' => $failedJobs,
+                            'skipped_rows' => array_slice(array_values(array_filter($txt, function ($t) { return strpos($t, 'Success') !== 0; })), 0, 200), 'rows' => $addedRows, 'rows_note' => $successJobs > count($addedRows) ? 'First ' . count($addedRows) . ' rows only.' : null));
+                }
+
                 $response[] = array(
                     "suceessJobs" => $successJobs,
+                    "skippedJobs" => $skippedJobs,
                     "failedJobs" => $failedJobs,
                     "Jobs" => $txt
                 );
@@ -111,11 +148,11 @@ admin_header($mysql, 'articles', 'Upload result', 'Articles read from your CSV f
     <?php if (isset($result['status']) && $result['status'] === false) { ?>
         <div class="pg-alert pg-alert-err"><?= admin_e($result['message']) ?></div>
     <?php } else { ?>
-        <div class="pg-alert pg-alert-ok"><?= (int) $result['suceessJobs'] ?> row<?= (int) $result['suceessJobs'] === 1 ? '' : 's' ?> added<?= (int) $result['failedJobs'] ? ', ' . (int) $result['failedJobs'] . ' failed' : '' ?>.</div>
+        <div class="pg-alert <?= (int) $result['suceessJobs'] ? 'pg-alert-ok' : 'pg-alert-err' ?>"><?= (int) $result['suceessJobs'] ?> row<?= (int) $result['suceessJobs'] === 1 ? '' : 's' ?> added<?= (int) $result['skippedJobs'] ? ', ' . (int) $result['skippedJobs'] . ' skipped' : '' ?><?= (int) $result['failedJobs'] ? ', ' . (int) $result['failedJobs'] . ' failed' : '' ?>.</div>
         <?php $problems = array_values(array_filter($result['Jobs'], function ($j) { return strpos($j, 'Success') !== 0; })); ?>
         <?php if ($problems) { ?>
             <div>
-                <span class="pg-label">Rows that were skipped</span>
+                <span class="pg-label">Rows not added, and why</span>
                 <ul class="m-0 ps-3" style="max-height: 320px; overflow: auto"><?php foreach ($problems as $p) { ?><li><?= admin_e($p) ?></li><?php } ?></ul>
             </div>
         <?php } ?>

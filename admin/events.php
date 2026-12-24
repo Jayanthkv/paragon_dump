@@ -3,6 +3,7 @@ require_once("checkLogin.php");
 require('../connection.php');
 require_once('../lib/events.php');
 require_once('_layout.php');
+require_once('../lib/activity.php');
 header("Content-Type: text/html; charset=utf-8");
 
 // connection.php hides all errors, so a failure would be a blank 500 page.
@@ -85,14 +86,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if (!$errors) {
                 if ($id > 0) {
+                    $beforeEvent = getEventById($mysql, $id);
                     $ok = mysqli_query($mysql, "UPDATE events SET name = " . events_q($mysql, $name) . ", start_at = " . events_q($mysql, $start)
                         . ", end_at = " . events_q($mysql, $end) . ", location_id = $locationId WHERE id = $id AND is_legacy = 0");
                     if (!$ok) { throw new Exception(mysqli_error($mysql)); }
+                    activity_log($mysql, 'event.update', 'event', (string) $id, 'Changed event ' . $name,
+                        array('before' => $beforeEvent ? array('name' => $beforeEvent['name'], 'start_at' => $beforeEvent['start_at'], 'end_at' => $beforeEvent['end_at'], 'location_id' => $beforeEvent['location_id']) : null,
+                            'after' => array('name' => $name, 'start_at' => $start, 'end_at' => $end, 'location_id' => $locationId)));
                     $_SESSION['events_notice'] = 'Event updated.';
                 } else {
                     $ok = mysqli_query($mysql, "INSERT INTO events (name, start_at, end_at, location_id, is_legacy) VALUES ("
                         . events_q($mysql, $name) . ", " . events_q($mysql, $start) . ", " . events_q($mysql, $end) . ", $locationId, 0)");
                     if (!$ok) { throw new Exception(mysqli_error($mysql)); }
+                    $newId = (int) mysqli_insert_id($mysql);
+                    activity_log($mysql, 'event.create', 'event', (string) $newId, 'Created event ' . $name . ' (' . $start . ' to ' . $end . ')',
+                        array('after' => array('id' => $newId, 'name' => $name, 'start_at' => $start, 'end_at' => $end, 'location_id' => $locationId)));
                     $_SESSION['events_notice'] = 'Event created.';
                 }
                 header('Location: events.php');
@@ -107,6 +115,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $ok = mysqli_query($mysql, "DELETE FROM events WHERE id = $id AND is_legacy = 0");
                 if (!$ok) { throw new Exception(mysqli_error($mysql)); }
+                activity_log($mysql, 'event.delete', 'event', (string) $id, 'Deleted upcoming event ' . $existing['name'],
+                    array('before' => array('id' => $id, 'name' => $existing['name'], 'start_at' => $existing['start_at'], 'end_at' => $existing['end_at'], 'location_id' => $existing['location_id'])));
                 $_SESSION['events_notice'] = 'Event deleted.';
                 header('Location: events.php');
                 exit;

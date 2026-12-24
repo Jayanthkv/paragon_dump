@@ -1,6 +1,7 @@
 <?php
 require('../connection.php');
 require_once('../lib/events.php');
+require_once('../lib/activity.php');
 //check weather request method is post
 if($_SERVER['REQUEST_METHOD'] != 'POST'){
     http_response_code(403);
@@ -66,8 +67,14 @@ if(empty($checkuser['id'])){
     exit;
 }
 
-$createuserquery = "DELETE from csv_data_new where qr = '$article' and mobile_number = '$mobileNum' and event_id = $eventId";
-$runcreateusersquery = mysqli_query($mysql,$createuserquery);
+// The order is moved to csv_data_new_deleted (not erased) and the delete is logged.
+$actor = activity_app_user($_REQUEST['mobile'], $checkuser['name']);
+$before = activity_order_snapshot($mysql, $_REQUEST['article'], $_REQUEST['mobile'], $eventId);
+$logId = activity_log($mysql, 'order.delete', 'order', $_REQUEST['article'] . ' / ' . $_REQUEST['mobile'],
+    'Deleted order for ' . $_REQUEST['article'] . ' (' . activity_sizes_text($before ? $before['sizes'] : array()) . ') in event ' . $event['name'],
+    array('before' => $before), $actor);
+$runcreateusersquery = activity_archive_orders($mysql, "qr = ? AND mobile_number = ? AND event_id = ?", 'ssi',
+    array($_REQUEST['article'], $_REQUEST['mobile'], $eventId), $actor, $logId) !== false;
 // check if user created or not.
 if($runcreateusersquery){
     http_response_code(200);

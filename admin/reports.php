@@ -97,7 +97,7 @@ admin_header($mysql, 'reports', 'Reports', 'Pick a server, then one of its event
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body d-flex flex-column gap-3">
-                <p class="m-0">This permanently deletes every order matching: <strong id="deleteWhat"></strong>. It can't be undone. Type <strong>DELETE</strong> to confirm.</p>
+                <p class="m-0">This deletes every order matching: <strong id="deleteWhat"></strong>. They disappear from reports right away; you get 10 seconds to undo, and a copy is kept for the records. Type <strong>DELETE</strong> to confirm.</p>
                 <input class="pg-input" id="deleteConfirm" aria-label="Type DELETE to confirm">
                 <div class="pg-alert pg-alert-err" id="deleteError" style="display:none"></div>
             </div>
@@ -225,7 +225,22 @@ admin_header($mysql, 'reports', 'Reports', 'Pick a server, then one of its event
             $.post('fetchDataDelete.php', query({ csrf: CSRF }), function (res) {
                 if (res && res.ok) {
                     bootstrap.Modal.getInstance(document.getElementById('deleteOrders')).hide();
-                    $('#results').html('<div class="pg-alert pg-alert-ok">Deleted ' + res.deleted + ' order row' + (res.deleted === 1 ? '' : 's') + '.</div>');
+                    var msg = 'Deleted ' + res.deleted + ' order row' + (res.deleted === 1 ? '' : 's') + '.';
+                    $('#results').html('<div class="pg-alert pg-alert-ok"></div>').find('.pg-alert').text(msg);
+                    if (res.undo && res.deleted > 0) {
+                        pg.undo(msg, res.undo.seconds, function (done) {
+                            $.post('fetchDataDelete.php', { op: 'undo', log_id: res.undo.log_id, csrf: CSRF }, function (r) {
+                                if (r && r.ok) {
+                                    done(true);
+                                    $('.pg-undo').remove();
+                                    $('#results').html('<div class="pg-alert pg-alert-ok"></div>').find('.pg-alert').text('Undone. ' + r.restored + ' order row' + (r.restored === 1 ? ' is' : 's are') + ' back.');
+                                } else {
+                                    done(false);
+                                    $('#results').html('<div class="pg-alert pg-alert-err"></div>').find('.pg-alert').text((r && r.message) || 'Could not undo.');
+                                }
+                            }, 'json').fail(function () { done(false); $('#results').html('<div class="pg-alert pg-alert-err">Could not undo. Please try again.</div>'); });
+                        });
+                    }
                 } else {
                     $('#deleteError').text((res && res.message) || 'Could not delete.').show();
                 }
