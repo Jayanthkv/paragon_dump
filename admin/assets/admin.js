@@ -102,3 +102,35 @@ pg.copy = function (text, btn) {
   var $t = $('<textarea>').val(text).css({ position: 'fixed', opacity: 0 }).appendTo('body');
   $t[0].select(); try { document.execCommand('copy'); done(); } catch (e) { /* ignore */ } $t.remove();
 };
+
+/**
+ * Top banner with an Undo button and a countdown, shown after a delete.
+ * onUndo(done) runs when Undo is pressed; call done(false) if the undo failed.
+ */
+pg.undo = function (message, seconds, onUndo) {
+  $('.pg-undo').remove();
+  var left = Math.max(1, Math.round(seconds));
+  var $b = $('<div class="pg-undo" role="status" aria-live="polite">' +
+    '<span class="pg-undo-msg"></span>' +
+    '<button type="button" class="pg-undo-btn">Undo</button>' +
+    '<span class="pg-undo-time" aria-hidden="true"></span>' +
+    '<button type="button" class="pg-undo-close" aria-label="Dismiss">&times;</button>' +
+    '<span class="pg-undo-bar" aria-hidden="true"></span></div>');
+  $b.find('.pg-undo-msg').text(message);
+  $b.find('.pg-undo-time').text(left + 's');
+  $b.find('.pg-undo-bar').css('animation-duration', left + 's');
+  $('body').append($b);
+  var timer = setInterval(function () {
+    left -= 1;
+    $b.find('.pg-undo-time').text(left + 's');
+    if (left <= 0) { close(); }
+  }, 1000);
+  function close() { clearInterval(timer); $b.addClass('pg-undo-out'); setTimeout(function () { $b.remove(); }, 250); }
+  $b.find('.pg-undo-close').on('click', close);
+  $b.find('.pg-undo-btn').on('click', function () {
+    clearInterval(timer);
+    $(this).prop('disabled', true).text('Undoing…');
+    onUndo(function (okay) { if (!okay) { close(); } });
+  });
+  return { close: close };
+};

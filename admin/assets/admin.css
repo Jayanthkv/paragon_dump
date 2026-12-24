@@ -98,6 +98,8 @@ body.pg { margin: 0; background: var(--pg-bg); color: var(--pg-ink); font-family
 .pg-seg { display: inline-flex; background: #F1F5F9; border-radius: 9px; padding: 3px; height: 42px; box-sizing: border-box; }
 .pg-seg button { border: 0; border-radius: 7px; padding: 0 14px; font: inherit; font-size: 14px; cursor: pointer; background: transparent; color: var(--pg-muted); white-space: nowrap; }
 .pg-seg button[aria-pressed="true"] { background: #fff; color: var(--pg-ink); font-weight: 600; box-shadow: 0 1px 2px rgba(15, 23, 42, .12); }
+.pg-seg a { display: inline-flex; align-items: center; border-radius: 7px; padding: 0 14px; font-size: 14px; color: var(--pg-muted); text-decoration: none; white-space: nowrap; }
+.pg-seg a[aria-pressed="true"] { background: #fff; color: var(--pg-ink); font-weight: 600; box-shadow: 0 1px 2px rgba(15, 23, 42, .12); }
 
 /* Searchable dropdown */
 .pg-combo { position: relative; }
@@ -149,3 +151,24 @@ body.pg { margin: 0; background: var(--pg-bg); color: var(--pg-ink); font-family
 .pg-spin { display: inline-block; width: 18px; height: 18px; border: 2px solid #CBD5E1; border-top-color: var(--pg-accent); border-radius: 50%; animation: pgspin .8s linear infinite; vertical-align: middle; }
 @keyframes pgspin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .pg-spin { animation: none; } }
+
+/* Activity log */
+.pg-chip.danger { background: #FEE2E2; color: #991B1B; }
+.pg-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 14px; }
+.pg-dl dt { color: var(--pg-muted); font-weight: 500; }
+.pg-dl dd { margin: 0; word-break: break-word; }
+.pg-pre { background: #F8FAFC; border: 1px solid var(--pg-line); border-radius: 8px; padding: 12px; font-size: 12px; margin: 0; white-space: pre-wrap; word-break: break-word; }
+
+/* Undo banner */
+.pg-undo { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 1090; display: flex; align-items: center; gap: 14px; background: #0F172A; color: #fff; border-radius: 10px; padding: 10px 12px 10px 16px; box-shadow: 0 12px 28px rgba(15, 23, 42, .28); font-size: 14px; max-width: calc(100vw - 24px); overflow: hidden; animation: pg-undo-in .2s ease-out; }
+.pg-undo-msg { flex: 1 1 auto; min-width: 0; }
+.pg-undo-btn { border: 0; background: transparent; color: #93C5FD; font-weight: 700; font-size: 14px; padding: 6px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.pg-undo-btn:hover { background: rgba(255, 255, 255, .08); }
+.pg-undo-time { color: #94A3B8; font-size: 13px; font-variant-numeric: tabular-nums; min-width: 26px; text-align: right; }
+.pg-undo-close { border: 0; background: transparent; color: #94A3B8; font-size: 20px; line-height: 1; padding: 0 4px; cursor: pointer; }
+.pg-undo-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: #60A5FA; transform-origin: left; animation: pg-undo-bar linear forwards; }
+.pg-undo-out { opacity: 0; transition: opacity .25s; }
+@keyframes pg-undo-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes pg-undo-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (max-width: 600px) { .pg-undo { top: 10px; width: calc(100vw - 20px); gap: 8px; } }
+.pg-table tr.pg-changed td { background: #FFFBEB; font-weight: 600; }

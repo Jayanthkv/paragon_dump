@@ -13,7 +13,7 @@ $output = fopen('php://output', 'w');
 fputcsv($output, ['ID', 'Article', 'Size', 'Scheme', 'Timestamp']);
 
 // Fetch all records
-$query = "SELECT * FROM dumpv2 ORDER BY id ASC";
+$query = "SELECT * FROM dumpv2 WHERE deleted_at IS NULL ORDER BY id ASC";
 $result = mysqli_query($mysql, $query);
 
 if ($result && mysqli_num_rows($result) > 0) {

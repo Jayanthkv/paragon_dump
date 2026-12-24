@@ -1,6 +1,7 @@
 <?php
 require('../connection.php');
 require_once('../lib/events.php');
+require_once('../lib/activity.php');
 // ini_set('display_errors', 1);
 // ini_set('display_startup_errors', 1);
 // error_reporting(E_ALL);
@@ -94,6 +95,11 @@ if (empty($event['location_key'])) {
 $eventId = (int) $event['id'];
 $serverkey = mysqli_real_escape_string($mysql, $event['location_key']);
 $server = mysqli_real_escape_string($mysql, $event['location_name']);
+// A deleted article can't be ordered (the app may still have it open from before the delete).
+$articleRows = mysqli_fetch_row(mysqli_query($mysql, "SELECT COUNT(*), SUM(deleted_at IS NULL) FROM dumpv2 WHERE article = " . events_q($mysql, trim($_POST['qr']))));
+if ($articleRows && (int) $articleRows[0] > 0 && (int) $articleRows[1] === 0) {
+    events_json_reject(410, 'This article is no longer available, so it can\'t be ordered.');
+}
 if (orderExistsInEvent($mysql, trim($_POST['qr']), trim($_POST['mobile']), $eventId)) {
     events_json_reject(409, 'You have already ordered this item in this event. Scan it again to edit the order.');
 }
@@ -153,6 +159,10 @@ foreach ($sizeRows as $value) {
 
 // check if user created or not.
 if ($runcreateusersquery) {
+    $after = activity_order_snapshot($mysql, trim($_POST['qr']), trim($_POST['mobile']), $eventId);
+    activity_log($mysql, 'order.create', 'order', trim($_POST['qr']) . ' / ' . trim($_POST['mobile']),
+        'New order for ' . trim($_POST['qr']) . ' (' . activity_sizes_text($after ? $after['sizes'] : array()) . ') in event ' . $event['name'],
+        array('after' => $after), activity_app_user(trim($_POST['mobile']), trim($_POST['name'])));
     http_response_code(200);
     $responce = array(
         'status' => 'true',

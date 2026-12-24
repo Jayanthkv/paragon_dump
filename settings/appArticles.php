@@ -18,21 +18,35 @@ if ($article === '') {
     events_json_fail(403, 'Article not found');
 }
 
-$result = mysqli_query($mysql, "SELECT scheme FROM dumpv2 WHERE article = " . events_q($mysql, $article) . " ORDER BY id ASC");
+// Deleted article rows are kept (deleted_at set) so past orders still open, but a
+// deleted article can't be ordered: it answers "Invalid Article." unless this
+// customer already has an order for it to look at or change.
+$result = mysqli_query($mysql, "SELECT scheme, deleted_at FROM dumpv2 WHERE article = " . events_q($mysql, $article) . " ORDER BY id ASC");
 
 if (!$result || mysqli_num_rows($result) === 0) {
     events_json_fail(403, 'Invalid Article.');
 }
 
 $scheme = null;
+$activeScheme = null;
 while ($data = mysqli_fetch_assoc($result)) {
     $scheme = $data['scheme'];
+    if ($data['deleted_at'] === null) {
+        $activeScheme = $data['scheme'];
+    }
+}
+$isDeleted = $activeScheme === null;
+if (!$isDeleted) {
+    $scheme = $activeScheme;
 }
 
 $event = getActiveEvent($mysql);
 
 if ($event) {
     $editable = orderExistsInEvent($mysql, $article, $mobileNum, $event['id']);
+    if ($isDeleted && !$editable) {
+        events_json_fail(403, 'Invalid Article.');
+    }
     http_response_code(200);
     echo json_encode(array(
         'status' => 'true',
@@ -54,6 +68,9 @@ if ($client < 2) {
 }
 
 $past = latestOrderEvent($mysql, $article, $mobileNum);
+if ($isDeleted && !$past) {
+    events_json_fail(403, 'Invalid Article.');
+}
 http_response_code(200);
 echo json_encode(array(
     'status' => 'true',

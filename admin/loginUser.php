@@ -1,6 +1,7 @@
 <?php
 session_start();
 require('../connection.php');
+require_once('../lib/activity.php');
 //check weather request method is post
 if($_SERVER['REQUEST_METHOD'] != 'POST'){
     http_response_code(403);
@@ -65,6 +66,7 @@ $checkuser = mysqli_fetch_array($checkuserquery);
 
 //check weather user exists or not
 if(empty($checkuser['email'])){
+    activity_log($mysql, 'login.failed', 'login', trim($_POST['username']), 'Admin sign-in failed: no such user', null, array('type' => 'system', 'id' => null, 'name' => trim($_POST['username']), 'mobile' => null));
     http_response_code(200); 
     $responce = array(
         'status' => 'true',
@@ -78,6 +80,7 @@ if(empty($checkuser['email'])){
 
 // check weather password is valid or not
 if(!password_verify($password,$checkuser['password'])){
+    activity_log($mysql, 'login.failed', 'login', trim($_POST['username']), 'Admin sign-in failed: wrong password', null, array('type' => 'system', 'id' => (int) $checkuser['id'], 'name' => $checkuser['name'], 'mobile' => $checkuser['mobile']));
     http_response_code(200); 
     $responce = array(
         'status' => 'true',
@@ -91,6 +94,7 @@ if(!password_verify($password,$checkuser['password'])){
 
 // check weather user is admin or not
 if($checkuser['user_type'] != "admin"){
+    activity_log($mysql, 'login.failed', 'login', trim($_POST['username']), 'Admin sign-in refused: not an admin account', null, array('type' => 'system', 'id' => (int) $checkuser['id'], 'name' => $checkuser['name'], 'mobile' => $checkuser['mobile']));
     http_response_code(200); 
     $responce = array(
         'status' => 'true',
@@ -106,6 +110,7 @@ if($checkuser['user_type'] != "admin"){
     $_SESSION['loggedin'] = "yes";
     $_SESSION['admin_id'] = (int) $checkuser['id'];
     $_SESSION['admin_name'] = $checkuser['name'];
+    activity_log($mysql, 'login.success', 'login', trim($_POST['username']), 'Admin signed in');
     http_response_code(200);
     $responce = array(
         'status' => 'true',

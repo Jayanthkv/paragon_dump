@@ -20,7 +20,7 @@ $limit = mysqli_real_escape_string($mysql, $_REQUEST['limit'] ?? 10);
 // Assuming $mysql is your MySQLi connection
 $keyName = mysqli_real_escape_string($mysql, $_REQUEST['key']);
 
-$query = "SELECT DISTINCT size FROM dumpv2 WHERE article LIKE '$keyName'";
+$query = "SELECT DISTINCT size FROM dumpv2 WHERE article LIKE '$keyName' AND deleted_at IS NULL";
 
 // Execute the query
 $result = mysqli_query($mysql, $query);

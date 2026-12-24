@@ -2,6 +2,7 @@
 require_once("checkLogin.php");
 require('../connection.php');
 require_once('_layout.php');
+require_once('../lib/activity.php');
 header("Content-Type: text/html; charset=utf-8");
 
 $notice = '';
@@ -24,10 +25,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // false = out of service (the app stays on its start screen).
             $appUpdate = !empty($_POST['out_of_service']) ? 'false' : (!empty($_POST['show_prompt']) ? 'yes' : 'no');
             $need = !empty($_POST['force_update']) ? 'yes' : 'no';
+            $beforeSettings = events_one($mysql, 'SELECT app_version, app_update, app_update_need, app_update_url, whats_new FROM app_settings WHERE id = 1');
             $ok = mysqli_query($mysql, "UPDATE app_settings SET app_version = " . events_q($mysql, $version)
                 . ", app_update = " . events_q($mysql, $appUpdate) . ", app_update_need = " . events_q($mysql, $need)
                 . ", app_update_url = " . events_q($mysql, $url) . ", whats_new = " . events_q($mysql, $whatsNew) . " WHERE id = 1");
             if ($ok) {
+                $afterSettings = array('app_version' => $version, 'app_update' => $appUpdate, 'app_update_need' => $need, 'app_update_url' => $url, 'whats_new' => $whatsNew);
+                $changed = array();
+                foreach ($afterSettings as $k => $val) {
+                    if (!$beforeSettings || (string) $beforeSettings[$k] !== (string) $val) {
+                        $changed[] = $k;
+                    }
+                }
+                if ($changed) {
+                    activity_log($mysql, 'settings.app_update', 'settings', 'app_update',
+                        'Changed app update settings: version ' . $version . ', ' . ($appUpdate === 'false' ? 'OUT OF SERVICE' : ($appUpdate === 'yes' ? 'prompt on' : 'prompt off')) . ', force ' . $need,
+                        array('changed' => $changed, 'before' => $beforeSettings, 'after' => $afterSettings));
+                }
                 $_SESSION['settings_notice'] = 'App update settings saved.';
                 header('Location: settings.php');
                 exit;
@@ -38,7 +52,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $name = trim((string) ($_POST['app_name'] ?? ''));
         if ($name === '') {
             $errors['general'] = 'Enter the app name.';
-        } elseif (mysqli_query($mysql, "UPDATE app_settings SET app_name = " . events_q($mysql, $name) . " WHERE id = 1")) {
+        } elseif (($oldName = events_one($mysql, 'SELECT app_name FROM app_settings WHERE id = 1')) !== false
+            && mysqli_query($mysql, "UPDATE app_settings SET app_name = " . events_q($mysql, $name) . " WHERE id = 1")) {
+            if (!$oldName || $oldName['app_name'] !== $name) {
+                activity_log($mysql, 'settings.app_name', 'settings', 'app_name', 'Changed app name to ' . $name,
+                    array('before' => $oldName ? $oldName['app_name'] : null, 'after' => $name));
+            }
             $_SESSION['settings_notice'] = 'App name saved.';
             header('Location: settings.php');
             exit;
@@ -59,6 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($new !== (string) ($_POST['confirm_password'] ?? '')) {
             $errors['password'] = 'The two new passwords don\'t match.';
         } elseif (mysqli_query($mysql, "UPDATE user SET password = " . events_q($mysql, password_hash($new, PASSWORD_DEFAULT)) . " WHERE id = $adminId")) {
+            activity_log($mysql, 'settings.password', 'settings', 'password', 'Changed own admin password');
             $_SESSION['settings_notice'] = 'Your password has been changed.';
             header('Location: settings.php');
             exit;
